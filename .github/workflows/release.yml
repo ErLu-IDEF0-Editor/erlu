@@ -11,6 +11,8 @@ concurrency:
 jobs:
   build:
     uses: ./.github/workflows/build.yml
+    with:
+      desktop_only: true
   macos-universal:
     needs: build
     runs-on: macos-latest
@@ -53,7 +55,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - name: Collect desktop archives and AppImage, then bundle the web build
+      - name: Collect the desktop archives and AppImage
         run: |
           python3 - <<'PY'
           import hashlib, pathlib, shutil
@@ -74,12 +76,8 @@ jobs:
                   raise SystemExit(f'Missing release asset: {source}')
               shutil.copy2(source, out / filename)
           (out / desktop_assets['erlu-appimage']).chmod(0o755)
-          web = root / 'erlu-web'
-          if not (web / 'index.html').is_file():
-              raise SystemExit('Missing web build')
-          shutil.make_archive(str(out / 'erlu-web'), 'zip', web)
           with (out / 'SHA256SUMS').open('w', encoding='ascii') as sums:
-              for filename in sorted([*desktop_assets.values(), 'erlu-web.zip']):
+              for filename in sorted(desktop_assets.values()):
                   with (out / filename).open('rb') as asset:
                       digest = hashlib.file_digest(asset, 'sha256').hexdigest()
                   sums.write(f'{digest}  {filename}\n')
@@ -116,7 +114,7 @@ jobs:
             fi
           else
             cat > "$RUNNER_TEMP/erlu-release-notes.md" <<'NOTES'
-          ### Desktop downloads
+          ### erlu IDEF0 desktop downloads
 
           - Linux x86_64: download the AppImage and mark it executable before running it.
           - Windows x64: extract the ZIP and run `erlu.exe` from the extracted folder.

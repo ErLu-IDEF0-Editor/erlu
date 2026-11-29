@@ -1118,7 +1118,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "erlu"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "axum",
  "eframe",
@@ -1139,7 +1139,7 @@ dependencies = [
 
 [[package]]
 name = "erlu-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "arabic_reshaper",
  "pdf-writer",
@@ -1154,7 +1154,7 @@ dependencies = [
 
 [[package]]
 name = "erlu-plugins"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "erlu-core",
  "serde",

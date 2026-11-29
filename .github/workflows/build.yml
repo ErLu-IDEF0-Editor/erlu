@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      desktop_only:
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -163,6 +167,7 @@ jobs:
           timeout 30s xdotool search --sync --onlyvisible --name 'appimage-smoke[.]idef0.*erlu IDEF0$'
           SH
   web:
+    if: "${{ !inputs.desktop_only }}"
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
