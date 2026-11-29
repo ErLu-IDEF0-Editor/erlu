@@ -1,6 +1,35 @@
 import {translations} from './translations.js';
 
 const picker=document.getElementById('language');
+const download=document.getElementById('desktop-download');
+const options=document.getElementById('download-options');
+const optionsToggle=options.querySelector('summary');
+
+function desktopPlatform({userAgent,platform,maxTouchPoints,userAgentData}){
+ const system=userAgentData?.platform||platform||'';
+ const device=`${system} ${userAgent}`;
+ if(userAgentData?.mobile||/Android|iP(?:ad|hone|od)|CrOS/i.test(device))return null;
+ if(/Mac/i.test(system)&&maxTouchPoints>1)return null; // iPadOS can report itself as a Mac.
+ if(/Win/i.test(system)||/Windows NT/i.test(userAgent))return 'windows';
+ if(/Mac/i.test(system)||/Macintosh/i.test(userAgent))return 'macos';
+ if(/Linux/i.test(device)&&!/\b(?:aarch64|arm\w*|i[3-6]86|riscv\w*|ppc\w*|s390x)\b/i.test(device))return 'linux';
+ return null;
+}
+
+const platform=desktopPlatform(navigator);
+if(platform){
+ download.href=options.querySelector(`[data-platform="${platform}"]`).href;
+ download.dataset.i18n={linux:'downloadLinux',windows:'downloadWindows',macos:'downloadMac'}[platform];
+}
+document.addEventListener('click',event=>{
+ if(options.open&&!options.contains(event.target))options.open=false;
+});
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&options.open){
+  if(options.contains(document.activeElement))optionsToggle.focus();
+  options.open=false;
+ }
+});
 function supported(value){return typeof value==='string'&&Object.hasOwn(translations,value.toLowerCase().split('-')[0])?value.toLowerCase().split('-')[0]:null;}
 function savedLanguage(){try{return supported(localStorage.getItem('erlu.site.language'));}catch{return null;}}
 function render(language){

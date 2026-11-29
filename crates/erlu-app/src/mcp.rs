@@ -59,7 +59,10 @@ impl ServerHandler for ErluMcp {
         let resolved = self.plugins.lock().unwrap().resolve(&name);
         let dfd_active = self.shared.lock().unwrap().dfd_document().is_some();
         let result = if dfd_active && name.starts_with("plugin_") {
-            Err(error("wrong_notation", "Plugins are available in IDEF0 documents"))
+            Err(error(
+                "wrong_notation",
+                "Plugins are available in IDEF0 documents",
+            ))
         } else if name == "plugin_list" {
             let state = self.shared.lock().unwrap();
             Ok(Response {
@@ -91,7 +94,10 @@ impl ServerHandler for ErluMcp {
         } else if let Some((id, action)) = resolved {
             let snapshot = self.shared.lock().unwrap().clone();
             if snapshot.dfd_document().is_some() {
-                Err(error("wrong_notation", "Plugins are available in IDEF0 documents"))
+                Err(error(
+                    "wrong_notation",
+                    "Plugins are available in IDEF0 documents",
+                ))
             } else if expected.is_some_and(|r| r != snapshot.revision) {
                 Err(error("revision_conflict", "Document changed"))
             } else {

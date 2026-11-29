@@ -138,7 +138,7 @@ trunk build --release --locked
 npm --prefix web test
 ```
 
-Web-сборка находится в `dist/web` и может размещаться на статическом HTTPS-хостинге. [Релизный workflow](.github/workflows/release.yml) собирает desktop-архивы, web ZIP и контрольные суммы. Он рассчитан на GitHub Actions; для Forgejo нужна адаптация CI. Удалённые релизные workflow пока не запускались.
+Web-сборка находится в `dist/web` и может размещаться на статическом HTTPS-хостинге. [Релизный workflow](.github/workflows/release.yml) публикует проверенные пакеты для компьютера, ZIP веб-версии и контрольные суммы SHA-256 в [GitHub Releases](https://github.com/ErLu-IDEF0-Editor/erlu/releases). Чтобы запустить релиз, отправьте в репозиторий тег версии, например `v0.1.1`.
 
 ## Документация
 

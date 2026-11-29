@@ -54,14 +54,22 @@ impl Default for PluginHost {
             runtime,
             plugins: BTreeMap::new(),
         };
+        let executable_dir = std::env::current_exe()
+            .ok()
+            .and_then(|path| path.parent().map(Path::to_path_buf));
         for id in ["colors", "responsibility_map", "semantic_dictionary"] {
             let paths = [
                 std::env::var_os("ERLU_PLUGIN_DIR")
                     .map(|p| PathBuf::from(p).join(id).join("plugin.json")),
-                std::env::current_exe().ok().and_then(|p| {
-                    p.parent()
-                        .map(|p| p.join("plugins").join(id).join("plugin.json"))
-                }),
+                #[cfg(target_os = "macos")]
+                executable_dir
+                    .as_deref()
+                    .filter(|path| path.ends_with("Contents/MacOS"))
+                    .and_then(Path::parent)
+                    .map(|path| path.join("Resources/plugins").join(id).join("plugin.json")),
+                executable_dir
+                    .as_deref()
+                    .map(|path| path.join("plugins").join(id).join("plugin.json")),
                 Some(
                     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                         .join("../../plugins")

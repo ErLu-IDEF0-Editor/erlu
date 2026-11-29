@@ -29,7 +29,7 @@ let
   runtimeLibraries = with pkgs; [ libGL libxkbcommon wayland libx11 libxcursor libxrandr libxi ];
 in pkgs.rustPlatform.buildRustPackage {
   pname = "erlu";
-  version = "0.1.0";
+  version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
   src = lib.cleanSourceWith {
     src = ./.;
     filter = path: type:
