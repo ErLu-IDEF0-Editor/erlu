@@ -15,6 +15,10 @@ jobs:
     needs: build
     runs-on: macos-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/test_mcp.py
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           pattern: erlu-*-apple-darwin
@@ -30,10 +34,13 @@ jobs:
           executable="$app/Contents/MacOS/erlu"
           lipo -create "$executable" "staging/$intel/erlu.app/Contents/MacOS/erlu" -output staging/erlu-universal
           mv staging/erlu-universal "$executable"
-          lipo -verify_arch arm64 x86_64 "$executable"
+          lipo "$executable" -verify_arch arm64 x86_64
+          chmod +x "$executable"
           codesign --force --sign - "$app"
           codesign --verify --strict "$app"
           ditto -c -k --keepParent staging/erlu erlu-universal-apple-darwin.zip
+          ditto -x -k erlu-universal-apple-darwin.zip verification
+          env -u ERLU_PLUGIN_DIR python3 scripts/test_mcp.py verification/erlu/erlu.app/Contents/MacOS/erlu
       - uses: actions/upload-artifact@v4
         with:
           name: erlu-universal-apple-darwin

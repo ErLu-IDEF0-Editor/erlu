@@ -139,7 +139,7 @@ trunk build --release --locked
 npm --prefix web test
 ```
 
-The static web build is written to `dist/web` and can be served over HTTPS. The [release workflow](.github/workflows/release.yml) publishes tested desktop packages, a web ZIP, and SHA-256 checksums to [GitHub Releases](https://github.com/ErLu-IDEF0-Editor/erlu/releases). Push a version tag such as `v0.1.0` to start a release.
+The static web build is written to `dist/web` and can be served over HTTPS. The [release workflow](.github/workflows/release.yml) publishes tested desktop packages, a web ZIP, and SHA-256 checksums to [GitHub Releases](https://github.com/ErLu-IDEF0-Editor/erlu/releases). Push a version tag such as `v0.1.1` to start a release.
 
 ## Documentation
 
