@@ -33,4 +33,4 @@ The post-build step replaces Trunk’s implicit initializer with `web/startup.js
 
 ## DFD web editor
 
-The Pages workflow serves the DFD editor under `dfd/`. For a DFD update, commit the tested static output from the DFD repository to the `dfd-web` branch of this repository. Run `gh workflow run pages.yml --ref master` to publish the new build.
+The [DFD editor](https://erlu-idef0-editor.github.io/erlu-dfd/) is deployed by the [erlu-dfd repository](https://github.com/ErLu-IDEF0-Editor/erlu-dfd) after its browser tests pass on `main`. The old `dfd/` and `dfd/editor.html` URLs redirect to the new site and retain the requested interface language.

@@ -43,7 +43,9 @@ function render(language){
  for(const node of document.querySelectorAll('[data-i18n-aria]'))node.setAttribute('aria-label',text[node.dataset.i18nAria]);
  for(const node of document.querySelectorAll('[data-i18n-alt]'))node.alt=text[node.dataset.i18nAlt];
  picker.value=language;
- dfdEditor.href=`./dfd/?lang=${language}`;
+ const dfdUrl=new URL(dfdEditor.href);
+ dfdUrl.searchParams.set('lang',language);
+ dfdEditor.href=dfdUrl.href;
  for(const link of document.querySelectorAll('a[href*="editor.html"]'))link.href=`./editor.html?lang=${language}`;
 }
 const url=new URL(location.href);

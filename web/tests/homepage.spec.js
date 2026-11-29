@@ -10,7 +10,7 @@ test('homepage supports all six languages, shareable URLs and RTL without overfl
   await expect(page.locator('h1')).toHaveText(text.heroTitle);
   await expect(page).toHaveTitle(text.title);
   await expect(page.locator('.hero .primary')).toHaveAttribute('href',`./editor.html?lang=${language}`);
-  await expect(page.locator('#dfd-editor')).toHaveAttribute('href',`./dfd/?lang=${language}`);
+  await expect(page.locator('#dfd-editor')).toHaveAttribute('href',`https://erlu-idef0-editor.github.io/erlu-dfd/?lang=${language}`);
   const missing=await page.locator('[data-i18n]').evaluateAll(nodes=>nodes.filter(n=>!n.textContent||n.textContent==='undefined').map(n=>n.dataset.i18n));
   expect(missing).toEqual([]);
   for(const width of [1280,375]){

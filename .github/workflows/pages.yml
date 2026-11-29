@@ -35,13 +35,10 @@ jobs:
         run: trunk build --release --locked
         env:
           NO_COLOR: 'true'
-      - name: Add the DFD web build
-        shell: bash
+      - name: Keep the old DFD URLs working
         run: |
-          git fetch --no-tags --depth 1 origin refs/heads/dfd-web
-          mkdir -p dist/web/dfd
-          git archive FETCH_HEAD | tar -x -C dist/web/dfd
-          test -s dist/web/dfd/index.html
+          install -Dm644 web/dfd-redirect.html dist/web/dfd/index.html
+          cp dist/web/dfd/index.html dist/web/dfd/editor.html
       - name: Install Chromium and Firefox
         run: npx playwright install --with-deps chromium firefox
         working-directory: web
