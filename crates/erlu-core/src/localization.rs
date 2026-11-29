@@ -2,13 +2,22 @@
 use serde_json::Value;
 use std::sync::OnceLock;
 
-pub const LANGUAGES: [(&str, &str); 6] = [
+pub const LANGUAGES: [(&str, &str); 15] = [
     ("en", "English"),
     ("ru", "Русский"),
     ("fr", "Français"),
     ("es", "Español"),
     ("ar", "العربية"),
     ("zh", "中文"),
+    ("vi", "Tiếng Việt"),
+    ("de", "Deutsch"),
+    ("ko", "한국어"),
+    ("ja", "日本語"),
+    ("tr", "Türkçe"),
+    ("sr", "Српски"),
+    ("hr", "Hrvatski"),
+    ("it", "Italiano"),
+    ("pt", "Português"),
 ];
 
 pub fn catalog() -> &'static Value {

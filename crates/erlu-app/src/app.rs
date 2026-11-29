@@ -158,8 +158,16 @@ impl ErluApp {
             .entry(egui::FontFamily::Monospace)
             .or_default()
             .push("erlu".into());
+        fonts.font_data.insert(
+            "hangul".into(),
+            egui::FontData::from_static(render::HANGUL_FONT).into(),
+        );
         for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-            fonts.families.entry(family).or_default().push("cjk".into());
+            fonts
+                .families
+                .entry(family)
+                .or_default()
+                .extend(["cjk".into(), "hangul".into()]);
         }
         cc.egui_ctx.set_fonts(fonts);
         let (tx, rx) = mpsc::channel();

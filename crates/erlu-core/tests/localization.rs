@@ -59,7 +59,10 @@ fn all_languages_work_through_actions_without_changing_documents() {
         ("FR_ca", "fr"),
         ("ru_RU", "ru"),
         ("C", "en"),
-        ("de-DE", "en"),
+        ("de-DE", "de"),
+        ("sr_RS.UTF-8", "sr"),
+        ("pt-BR", "pt"),
+        ("ko-KR", "ko"),
     ] {
         assert_eq!(locale_language(locale), lang);
     }
@@ -68,6 +71,7 @@ fn all_languages_work_through_actions_without_changing_documents() {
 fn bundled_fonts_cover_every_ui_translation_and_arabic_visual_glyph() {
     let primary = ttf_parser::Face::parse(render::DISPLAY_FONT, 0).unwrap();
     let cjk = ttf_parser::Face::parse(render::CJK_FONT, 0).unwrap();
+    let hangul = ttf_parser::Face::parse(render::HANGUL_FONT, 0).unwrap();
     for (lang, name) in LANGUAGES {
         for text in catalog()[lang]
             .as_object()
@@ -78,7 +82,9 @@ fn bundled_fonts_cover_every_ui_translation_and_arabic_visual_glyph() {
         {
             for c in display_text(text).chars().filter(|c| !c.is_whitespace()) {
                 assert!(
-                    primary.glyph_index(c).is_some() || cjk.glyph_index(c).is_some(),
+                    [&primary, &cjk, &hangul]
+                        .iter()
+                        .any(|font| font.glyph_index(c).is_some()),
                     "Missing glyph {c:?} ({lang}: {text})"
                 );
             }

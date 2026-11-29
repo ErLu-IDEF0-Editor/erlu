@@ -1,13 +1,14 @@
 # Interface localization
 
-The desktop and browser interfaces support English (`en`), Russian (`ru`), French
-(`fr`), Spanish (`es`), Arabic (`ar`) and Simplified Chinese (`zh`). Select a language
-in **View → Language**. The initial language follows the saved preference, then the
-system locale (LC_ALL, LC_MESSAGES, LANG) or browser language. Unknown locales fall
-back to English. Interface language does not change model content or enum/API values.
-MCP and browser clients can also use `language_set`.
+The desktop and browser interfaces support English, Russian, French, Spanish,
+Arabic, Simplified Chinese, Vietnamese, German, Korean, Japanese, Turkish, Serbian
+(Cyrillic), Croatian, Italian and Portuguese. Use the **Language** menu or the
+browser selector. The browser editor also accepts locale tags in `?lang=` links,
+such as `pt-BR` and `ko-KR`. A language choice applies to the interface. Model
+text and API values retain their original content. MCP and browser clients can
+also use `language_set`.
 
-`assets/i18n.json` contains 320 keys per language, including menus, dialogs,
+`assets/i18n.json` contains translations for menus, dialogs,
 validation captions, supplied plugin action/form labels and browser recovery UI.
 Plugin schemas and serialized enum values stay language-neutral; only their displayed
 captions are translated. Plugin-generated data/reports are kept as returned by the
@@ -32,7 +33,7 @@ editable values, API output, clipboard/report exports and SVG/PDF stay in logica
 Unicode order. Diagram coordinates and ICOM directions are not mirrored. Browser
 DOM recovery messages use native RTL layout.
 
-## Verification (23 November 2026)
+## Verification before the language expansion (23 November 2026)
 
 - 320 keys in each language; tests verify equal key sets and `%1`/`%2` placeholders.
 - Tests verify glyph coverage, localized plugin titles/fields/enums, locale parsing,

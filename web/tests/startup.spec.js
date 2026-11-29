@@ -1,21 +1,23 @@
 import {test,expect} from '@playwright/test';
 import {ready,call,clickUi} from './helpers.js';
 
+const locales=['en','ru','fr','es','ar','zh','vi','de','ko','ja','tr','sr','hr','it','pt'];
+
 test('a failed WASM download shows an actionable error instead of a blank or endless loading screen',async({page})=>{
  await page.route('**/*_bg.wasm',route=>route.abort('failed'));
  await page.goto('./editor.html?lang=ru');
  await expect(page.locator('#loading-message')).toHaveText('Не удалось запустить редактор.');
  await expect(page.locator('#retry')).toBeVisible();
  await expect(page.locator('#loading-detail')).not.toHaveText('');
- expect(await page.locator('#editor-language option').count()).toBe(6);
+ expect(await page.locator('#editor-language option').count()).toBe(locales.length);
 });
 
-test('the app language menu lists and selects all six UN languages while rendering keeps running',async({page})=>{
+test('the app language menu lists and selects all 15 languages while rendering keeps running',async({page})=>{
  await ready(page);
  await call(page,'block_update',{id:2,title:'Language menu test'});
- for(const language of ['en','ru','fr','es','ar','zh']){
+ for(const language of ['en','ko','ja','vi','sr','pt']){
   await clickUi(page,'menu.language');
-  await expect.poll(()=>page.evaluate(()=>Object.keys(window.erluRuntime.uiSnapshot().targets).filter(id=>id.startsWith('language.')).sort())).toEqual(['ar','en','es','fr','ru','zh'].map(code=>`language.${code}`).sort());
+  await expect.poll(()=>page.evaluate(()=>Object.keys(window.erluRuntime.uiSnapshot().targets).filter(id=>id.startsWith('language.')).sort())).toEqual(locales.map(code=>`language.${code}`).sort());
   await clickUi(page,`language.${language}`);
   await expect.poll(()=>page.evaluate(()=>Object.keys(window.erluRuntime.uiSnapshot().targets).some(id=>id.startsWith('language.')))).toBe(false);
   await expect.poll(async()=>(await call(page,'document_state')).response.result.view.language).toBe(language);
@@ -26,7 +28,7 @@ test('the app language menu lists and selects all six UN languages while renderi
  await expect.poll(()=>page.evaluate(()=>window.erluRuntime.uiSnapshot().frame)).toBeGreaterThan(frame);
 });
 
-test('online navigation replaces a stale cached editor and preserves six languages',async({page})=>{
+test('online navigation replaces a stale cached editor and preserves 15 languages',async({page})=>{
  await ready(page);await page.evaluate(()=>navigator.serviceWorker.ready);
  await page.reload();
  await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller)&&window.erluRuntime?.actionSpecs().length>30);
@@ -38,7 +40,7 @@ test('online navigation replaces a stale cached editor and preserves six languag
   }
  });
  await page.goto('./editor.html?lang=ru');
- await expect(page.locator('#editor-language option')).toHaveCount(6);
+ await expect(page.locator('#editor-language option')).toHaveCount(locales.length);
  await page.waitForFunction(()=>window.erluRuntime?.actionSpecs().length>30);
  expect((await call(page,'document_state')).response.result.view.language).toBe('ru');
 });

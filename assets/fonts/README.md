@@ -12,6 +12,12 @@
   `scripts/build_display_font.py` regenerates it with fontTools, from the repository root:
   `nix-shell -p python3Packages.fonttools --run 'python3 scripts/build_display_font.py'`.
 
+- `ErluHangul.ttf` contains the Hangul glyphs of Noto Sans KR at weight 400.
+  The renamed subset is covered by `LICENSE-NotoSansKR.txt`.
+  Regenerate it with `python3 scripts/build_hangul_font.py /path/to/NotoSansKR-variable.ttf`.
+  The [original variable font and OFL notice](https://github.com/google/fonts/tree/main/ofl/notosanskr)
+  are available from Google Fonts.
+
 The aliases are used only by egui's display adapter. They prevent HarfRust from
 reversing already shaped/reordered Arabic labels again. Documents, translations,
 API responses, copied/saved reports and SVG/PDF retain logical Unicode text.

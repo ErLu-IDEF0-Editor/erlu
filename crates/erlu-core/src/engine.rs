@@ -685,10 +685,7 @@ impl Engine {
             }
             Command::LanguageSet { language } => {
                 if !crate::localization::supported(&language) {
-                    return Err(error(
-                        "invalid_arguments",
-                        "Supported languages: en, ru, fr, es, ar, zh",
-                    ));
+                    return Err(error("invalid_arguments", "Unknown interface language"));
                 }
                 self.view.language = language;
                 Ok(json!({}))

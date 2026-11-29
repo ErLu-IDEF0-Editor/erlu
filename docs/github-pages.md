@@ -25,7 +25,7 @@ Install Playwright Chromium first with `cd web && npx playwright install chromiu
 
 ## Startup and updates
 
-The web editor shows WASM download progress, startup errors with a retry button, and a visible selector for all six UN languages. The desktop and web applications also have a dedicated Language menu.
+The web editor shows WASM download progress, startup errors with a retry button, and a visible selector for all 15 interface languages. The desktop and web applications also have a dedicated Language menu.
 
 The post-build step replaces Trunk’s implicit initializer with `web/startup.js`. Runtime and startup requests are tied to a build version to avoid mixing cached adapters with newer WASM. Navigations use the network when online and fall back to the offline cache. Failed module downloads and unavailable WebGL are reported instead of leaving a blank page.
 

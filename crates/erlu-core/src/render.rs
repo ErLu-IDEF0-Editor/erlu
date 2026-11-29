@@ -5,6 +5,7 @@ use std::collections::BinaryHeap;
 
 pub const DISPLAY_FONT: &[u8] = include_bytes!("../../../assets/fonts/ErluDisplay.ttf");
 pub const CJK_FONT: &[u8] = include_bytes!("../../../assets/fonts/NotoSansSC.ttf");
+pub const HANGUL_FONT: &[u8] = include_bytes!("../../../assets/fonts/ErluHangul.ttf");
 pub const FONT: &[u8] = include_bytes!("../../../assets/fonts/DejaVuSans.ttf");
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -607,17 +608,15 @@ pub fn scene(doc: &Document, d: Id, dark: bool, page: Option<usize>) -> Scene {
 fn text_extent(text: &str, size: f64) -> Point {
     let face = ttf_parser::Face::parse(FONT, 0).expect("Bundled font");
     let cjk = ttf_parser::Face::parse(CJK_FONT, 0).expect("Bundled CJK font");
+    let hangul = ttf_parser::Face::parse(HANGUL_FONT, 0).expect("Bundled Hangul font");
     let width = text
         .chars()
         .filter_map(|c| {
-            let f = if face.glyph_index(c).is_some() {
-                &face
-            } else {
-                &cjk
-            };
-            f.glyph_index(c)
-                .and_then(|g| f.glyph_hor_advance(g))
-                .map(|advance| advance as f64 / f.units_per_em() as f64)
+            [&face, &cjk, &hangul].into_iter().find_map(|font| {
+                font.glyph_index(c)
+                    .and_then(|glyph| font.glyph_hor_advance(glyph))
+                    .map(|advance| advance as f64 / font.units_per_em() as f64)
+            })
         })
         .sum::<f64>()
         * size;
@@ -803,6 +802,7 @@ pub fn pdf_localized(
     let mut options = svg2pdf::usvg::Options::default();
     options.fontdb_mut().load_font_data(FONT.to_vec());
     options.fontdb_mut().load_font_data(CJK_FONT.to_vec());
+    options.fontdb_mut().load_font_data(HANGUL_FONT.to_vec());
     let mut pdf = pdf_writer::Pdf::new();
     let catalog = pdf_writer::Ref::new(1);
     let pages = pdf_writer::Ref::new(2);
