@@ -14,11 +14,39 @@ test('homepage supports all six languages, shareable URLs and RTL without overfl
   expect(missing).toEqual([]);
   for(const width of [1280,375]){
    await page.setViewportSize({width,height:900});
+   const options=page.locator('#download-options');
+   await options.locator('summary').click();
+   await expect(options.getByRole('link')).toHaveCount(3);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${language} at ${width}px`).toBe(true);
+   await page.keyboard.press('Escape');
+   await expect(options.locator('summary')).toBeFocused();
+   await expect(options).not.toHaveAttribute('open','');
   }
  }
  expect(errors).toEqual([]);
 });
+
+for(const [name,platform,userAgent,maxTouchPoints,key,asset] of [
+ ['Linux x86_64','Linux x86_64','Mozilla/5.0 (X11; Linux x86_64)',0,'downloadLinux','erlu-x86_64-unknown-linux-gnu.AppImage'],
+ ['Windows','Win32','Mozilla/5.0 (Windows NT 10.0; Win64; x64)',0,'downloadWindows','erlu-x86_64-pc-windows-msvc.zip'],
+ ['macOS','MacIntel','Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',0,'downloadMac','erlu-universal-apple-darwin.zip'],
+ ['Linux ARM64','Linux aarch64','Mozilla/5.0 (X11; Linux aarch64)',0,'desktopDownload',null],
+ ['Android','Linux armv8l','Mozilla/5.0 (Linux; Android 14)',5,'desktopDownload',null],
+ ['iPadOS desktop mode','MacIntel','Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',5,'desktopDownload',null],
+]){
+ test(`desktop download on ${name}`,async({page})=>{
+  await page.addInitScript(({platform,userAgent,maxTouchPoints})=>{
+   for(const [name,value] of Object.entries({platform,userAgent,maxTouchPoints,userAgentData:undefined})){
+    Object.defineProperty(navigator,name,{value,configurable:true});
+   }
+  },{platform,userAgent,maxTouchPoints});
+  await page.goto('./?lang=ru');
+  const download=page.locator('#desktop-download');
+  await expect(download).toHaveText(translations.ru[key]);
+  const releases='https://github.com/ErLu-IDEF0-Editor/erlu/releases/latest';
+  await expect(download).toHaveAttribute('href',asset?`${releases}/download/${asset}`:releases);
+ });
+}
 
 test('language follows browser preferences, persists selection and accepts an explicit URL override',async({browser,baseURL})=>{
  const context=await browser.newContext({locale:'ru-RU'});

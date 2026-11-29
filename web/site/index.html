@@ -42,9 +42,22 @@
           <p class="lead" data-i18n="heroText">From the big picture to every function. Build IDEF0 models, connect inputs and outputs, and explore how your system works.</p>
           <div class="actions">
             <a class="button primary" href="./editor.html" data-i18n="try">Try online</a>
-            <a class="button secondary" href="https://github.com/ErLu-IDEF0-Editor/erlu#readme" data-i18n="docs">Read the documentation</a>
+            <div class="downloads">
+              <a id="desktop-download" class="button secondary" href="https://github.com/ErLu-IDEF0-Editor/erlu/releases/latest" data-i18n="desktopDownload">Download for desktop</a>
+              <details id="download-options">
+                <summary class="button secondary" aria-label="Other desktop downloads" data-i18n-aria="otherDownloads">
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+                </summary>
+                <ul class="download-list">
+                  <li><a data-platform="linux" href="https://github.com/ErLu-IDEF0-Editor/erlu/releases/latest/download/erlu-x86_64-unknown-linux-gnu.AppImage">Linux <span dir="ltr">AppImage · x86_64</span></a></li>
+                  <li><a data-platform="windows" href="https://github.com/ErLu-IDEF0-Editor/erlu/releases/latest/download/erlu-x86_64-pc-windows-msvc.zip">Windows <span dir="ltr">ZIP · x64</span></a></li>
+                  <li><a data-platform="macos" href="https://github.com/ErLu-IDEF0-Editor/erlu/releases/latest/download/erlu-universal-apple-darwin.zip">macOS <span dir="ltr">ZIP · Intel / Apple Silicon</span></a></li>
+                </ul>
+              </details>
+            </div>
           </div>
           <p class="hero-note" data-i18n="heroNote">Start without an account or installation. Your documents stay in your browser.</p>
+          <a class="hero-docs" href="https://github.com/ErLu-IDEF0-Editor/erlu#readme" data-i18n="docs">Read the documentation</a>
         </div>
         <figure class="model" data-visual>
           <div class="model-bar"><span class="model-label" data-i18n="example">EXAMPLE MODEL</span><span class="notation">IDEF0 / A-0</span></div>

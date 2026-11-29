@@ -139,7 +139,7 @@ trunk build --release --locked
 npm --prefix web test
 ```
 
-The static web build is written to `dist/web` and can be served over HTTPS. The [release workflow](.github/workflows/release.yml) builds desktop archives, a web ZIP, and checksums. It targets GitHub Actions; Forgejo requires CI adaptation. Release workflows have not been run remotely.
+The static web build is written to `dist/web` and can be served over HTTPS. The [release workflow](.github/workflows/release.yml) publishes tested desktop packages, a web ZIP, and SHA-256 checksums to [GitHub Releases](https://github.com/ErLu-IDEF0-Editor/erlu/releases). Push a version tag such as `v0.1.0` to start a release.
 
 ## Documentation
 

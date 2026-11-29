@@ -5,11 +5,42 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   build:
     uses: ./.github/workflows/build.yml
-  bundle:
+  macos-universal:
     needs: build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: erlu-*-apple-darwin
+          path: artifacts
+      - name: Package and verify the universal macOS app
+        run: |
+          arm=erlu-aarch64-apple-darwin
+          intel=erlu-x86_64-apple-darwin
+          unzip -q "artifacts/$arm/$arm.zip" -d staging
+          unzip -q "artifacts/$intel/$intel.zip" -d staging
+          mv "staging/$arm" staging/erlu
+          app=staging/erlu/erlu.app
+          executable="$app/Contents/MacOS/erlu"
+          lipo -create "$executable" "staging/$intel/erlu.app/Contents/MacOS/erlu" -output staging/erlu-universal
+          mv staging/erlu-universal "$executable"
+          lipo -verify_arch arm64 x86_64 "$executable"
+          codesign --force --sign - "$app"
+          codesign --verify --strict "$app"
+          ditto -c -k --keepParent staging/erlu erlu-universal-apple-darwin.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: erlu-universal-apple-darwin
+          path: erlu-universal-apple-darwin.zip
+          if-no-files-found: error
+  bundle:
+    needs: [build, macos-universal]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -27,6 +58,7 @@ jobs:
               'erlu-x86_64-pc-windows-msvc': 'erlu-x86_64-pc-windows-msvc.zip',
               'erlu-aarch64-apple-darwin': 'erlu-aarch64-apple-darwin.zip',
               'erlu-x86_64-apple-darwin': 'erlu-x86_64-apple-darwin.zip',
+              'erlu-universal-apple-darwin': 'erlu-universal-apple-darwin.zip',
               'erlu-appimage': 'erlu-x86_64-unknown-linux-gnu.AppImage',
           }
           for artifact, filename in desktop_assets.items():
@@ -51,3 +83,42 @@ jobs:
           name: erlu-release-bundles
           path: release/
           if-no-files-found: error
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: bundle
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: erlu-release-bundles
+          path: release
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          cd release
+          sha256sum --check --strict SHA256SUMS
+          if draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft); then
+            if [[ "$draft" == false ]]; then
+              echo "Release $RELEASE_TAG is already published"
+              exit 0
+            fi
+          else
+            cat > "$RUNNER_TEMP/erlu-release-notes.md" <<'NOTES'
+          ### Desktop downloads
+
+          - Linux x86_64: download the AppImage and mark it executable before running it.
+          - Windows x64: extract the ZIP and run `erlu.exe` from the extracted folder.
+          - macOS: extract the universal ZIP and open `erlu.app` on an Intel or Apple Silicon Mac. The bundle uses an ad hoc signature and is not notarized.
+
+          `SHA256SUMS` contains checksums for the release assets.
+          NOTES
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "$RELEASE_TAG" \
+              --generate-notes --notes-file "$RUNNER_TEMP/erlu-release-notes.md"
+          fi
+          gh release upload "$RELEASE_TAG" --clobber ./*
+          gh release edit "$RELEASE_TAG" --draft=false
