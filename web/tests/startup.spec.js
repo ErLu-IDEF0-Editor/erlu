@@ -32,7 +32,7 @@ test('online navigation replaces a stale cached editor and preserves six languag
  await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller)&&window.erluRuntime?.actionSpecs().length>30);
  await page.evaluate(async()=>{
   const names=await caches.keys();
-  for(const name of names)if(name.startsWith('erlu-')){
+  for(const name of names)if(name.startsWith('erlu:')){
    const cache=await caches.open(name);
    for(const path of ['editor.html','editor.html?lang=ru'])await cache.put(new URL(path,location.href),new Response('<h1>Stale editor</h1>',{headers:{'Content-Type':'text/html'}}));
   }

@@ -12,6 +12,7 @@ export function validatePluginConfirmation(manifest,result,revision) {
     throw new Error('Preview must reference a write action from the same plugin at the snapshot revision');
 }
 export function createRuntime() {
+  const recoveryKey = 'current-idef0';
   let handle, enabled = false, allowedOrigin = '', dirty = false, pendingCheckpoint, checkpointTimer;
   let recoveryChecked=false,recoveryPending=false;
   let uiFrame=0, uiTargets=Object.create(null);
@@ -29,7 +30,6 @@ export function createRuntime() {
   function revoke() {for (const port of ports) {port.postMessage({protocol:PROTOCOL,type:'revoked'});port.close();}ports.clear();}
   async function call(name,args={},revision) {
     if (!handle) return failure('not_ready','Editor is not ready');
-    if(name.startsWith('plugin_')&&isDfd())return failure('wrong_notation','Plugins are available in IDEF0 documents');
     if(name==='plugin_list'){const state=JSON.parse(handle.call('document_state','{}',undefined)).response;return {ok:true,response:{revision:state.revision,dirty:state.dirty,result:Array.from(plugins.values(),p=>p.manifest)}};}
     if(name==='plugin_load'){try{await installPlugin(args.source);const state=JSON.parse(handle.call('document_state','{}',undefined)).response;return {ok:true,response:{revision:state.revision,dirty:state.dirty,result:{}}};}catch(error){return failure('plugin_load',String(error));}}
     if (name.startsWith('plugin_')) {
@@ -45,7 +45,7 @@ export function createRuntime() {
     pendingCheckpoint=json;clearTimeout(checkpointTimer);
     checkpointTimer=setTimeout(()=>flushCheckpoint(),200);
   }
-  async function flushCheckpoint(){if(!recoveryChecked||recoveryPending||!pendingCheckpoint)return;const value=pendingCheckpoint;pendingCheckpoint=null;try{const db=await database;const tx=db.transaction('recovery','readwrite');tx.objectStore('recovery').put(value,'current');}catch(error){console.error('Recovery unavailable',error);}}
+  async function flushCheckpoint(){if(!recoveryChecked||recoveryPending||!pendingCheckpoint)return;const value=pendingCheckpoint;pendingCheckpoint=null;try{const db=await database;const tx=db.transaction('recovery','readwrite');tx.objectStore('recovery').put(value,recoveryKey);}catch(error){console.error('Recovery unavailable',error);}}
   function configureAI(next,origin) {
     // Require an exact origin. No wildcard, opaque origin, or insecure remote origin.
     let valid=false;
@@ -67,8 +67,8 @@ export function createRuntime() {
     };
     port.start();port.postMessage({protocol:PROTOCOL,type:'connected',session,version:1});
   });
-  function isDfd(){return JSON.parse(handle.call('document_state','{}',undefined)).response.result.document.format==='erlu-dfd';}
-  function actionSpecs(){if(!handle)return [];const actions=JSON.parse(handle.actions());if(isDfd())return actions.filter(action=>!action.name.startsWith('plugin_'));return [...actions,...Array.from(plugins,([id,p])=>p.manifest.actions.map(a=>({name:`plugin_${id}_${a.name.replaceAll('.','_')}`,description:a.title,input_schema:a.input_schema,read_only:a.kind!=='command'}))).flat()];}
+
+  function actionSpecs(){if(!handle)return [];const actions=JSON.parse(handle.actions());return [...actions,...Array.from(plugins,([id,p])=>p.manifest.actions.map(a=>({name:`plugin_${id}_${a.name.replaceAll('.','_')}`,description:a.title,input_schema:a.input_schema,read_only:a.kind!=='command'}))).flat()];}
   function workerRequest(plugin,action,context) {
     // A fresh worker prevents persistent untrusted state and makes timeout cancellation reliable.
     return new Promise((resolve,reject)=>{
@@ -84,7 +84,6 @@ export function createRuntime() {
       const plugin=plugins.get(id);if(!plugin)throw new Error(`Plugin ${id} is not loaded`);
       const spec=plugin.manifest.actions.find(a=>a.name===action);if(!spec)throw new Error('Action not registered');
       const state=JSON.parse(handle.call('document_state','{}',undefined)).response;
-      if(state.result.document.format==='erlu-dfd')return failure('wrong_notation','Plugins are available in IDEF0 documents');
       if(expected!==undefined&&Number(expected)!==state.revision)return failure('revision_conflict','Document changed');
       const context=providedContext?JSON.parse(providedContext):{api_version:1,...state.result,revision:state.revision};context.arguments=typeof args==='string'?JSON.parse(args):args;
       const output=await workerRequest(plugin,action,JSON.stringify(context));
@@ -110,7 +109,67 @@ export function createRuntime() {
   function onState(json){const state=JSON.parse(json);document.documentElement.lang=state.view.language;refreshRecovery();for(const port of ports)port.postMessage({protocol:PROTOCOL,type:'state',state});}
   addEventListener('beforeunload',event=>{flushCheckpoint();if(dirty){event.preventDefault();event.returnValue='';}});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)flushCheckpoint();});
-  async function recovery(){try{const db=await database;const request=db.transaction('recovery').objectStore('recovery').get('current');request.onsuccess=()=>{recoveryChecked=true;if(!request.result){flushCheckpoint();return;}const saved=JSON.parse(request.result);if(!saved.dirty){flushCheckpoint();return;}recoveryPending=true;const panel=document.createElement('div');panel.id='recovery';const caption=document.createElement('span');caption.dataset.i18n='An unsaved document is available.';panel.append(caption);for(const [label,restore]of [['Restore',true],['Discard',false]]){const button=document.createElement('button');button.dataset.i18n=label;button.textContent=uiText(label);button.onclick=()=>{if(restore){const r=JSON.parse(handle.restore(JSON.stringify(saved)));if(!r.ok){alert(r.error.message);return;}}if(!restore){db.transaction('recovery','readwrite').objectStore('recovery').delete('current');}recoveryPending=false;pendingCheckpoint=null;clearTimeout(checkpointTimer);panel.remove();};panel.append(button);}document.body.append(panel);refreshRecovery();};}catch(error){console.error(error);}}
+  async function recovery() {
+    try {
+      const db = await database;
+      const tx = db.transaction('recovery', 'readwrite');
+      const store = tx.objectStore('recovery');
+      const legacy = store.get('current');
+      const current = store.get(recoveryKey);
+      let saved;
+      current.onsuccess = () => {
+        saved = JSON.parse(current.result ?? 'null');
+        if (!legacy.result) return;
+        const old = JSON.parse(legacy.result);
+        if (old.document?.format !== 'erlu') return;
+        if (!saved) {
+          store.put(legacy.result, recoveryKey);
+          saved = old;
+        }
+        store.delete('current');
+      };
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve;
+        tx.onabort = () => reject(tx.error);
+      });
+      recoveryChecked = true;
+      if (!saved?.dirty) {
+        flushCheckpoint();
+        return;
+      }
+      recoveryPending = true;
+      const panel = document.createElement('div');
+      panel.id = 'recovery';
+      const caption = document.createElement('span');
+      caption.dataset.i18n = 'An unsaved document is available.';
+      panel.append(caption);
+      for (const [label, restore] of [['Restore', true], ['Discard', false]]) {
+        const button = document.createElement('button');
+        button.dataset.i18n = label;
+        button.textContent = uiText(label);
+        button.onclick = () => {
+          if (restore) {
+            const result = JSON.parse(handle.restore(JSON.stringify(saved)));
+            if (!result.ok) {
+              alert(result.error.message);
+              return;
+            }
+          } else {
+            db.transaction('recovery', 'readwrite').objectStore('recovery').delete(recoveryKey);
+          }
+          recoveryPending = false;
+          pendingCheckpoint = null;
+          clearTimeout(checkpointTimer);
+          panel.remove();
+        };
+        panel.append(button);
+      }
+      document.body.append(panel);
+      refreshRecovery();
+    } catch (error) {
+      console.error(error);
+    }
+  }
   return {
     _beginUiFrame(){uiFrame++;uiTargets=Object.create(null);},
     _recordUiTarget(json){const target=JSON.parse(json);uiTargets[target.id]=target;},

@@ -50,6 +50,9 @@ pub struct Migration {
 // v1.0 is the first supported format, so there are no legacy steps yet.
 pub const MIGRATIONS: &[Migration] = &[];
 pub fn migrate(value: &mut Value) -> Result<()> {
+    if value["format"] == "erlu-dfd" {
+        return Err(error("wrong_notation", "Open this file in erlu DFD"));
+    }
     let major = value["format_version"]["major"]
         .as_u64()
         .ok_or_else(|| error("invalid_document", "Missing major version"))?;
