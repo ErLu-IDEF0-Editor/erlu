@@ -1,6 +1,7 @@
 import {translations} from './translations.js';
 
 const picker=document.getElementById('language');
+const dfdEditor=document.getElementById('dfd-editor');
 const download=document.getElementById('desktop-download');
 const options=document.getElementById('download-options');
 const optionsToggle=options.querySelector('summary');
@@ -42,6 +43,7 @@ function render(language){
  for(const node of document.querySelectorAll('[data-i18n-aria]'))node.setAttribute('aria-label',text[node.dataset.i18nAria]);
  for(const node of document.querySelectorAll('[data-i18n-alt]'))node.alt=text[node.dataset.i18nAlt];
  picker.value=language;
+ dfdEditor.href=`./dfd/?lang=${language}`;
  for(const link of document.querySelectorAll('a[href*="editor.html"]'))link.href=`./editor.html?lang=${language}`;
 }
 const url=new URL(location.href);

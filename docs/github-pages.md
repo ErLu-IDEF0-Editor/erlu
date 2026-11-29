@@ -30,3 +30,7 @@ The web editor shows WASM download progress, startup errors with a retry button,
 The post-build step replaces Trunk’s implicit initializer with `web/startup.js`. Runtime and startup requests are tied to a build version to avoid mixing cached adapters with newer WASM. Navigations use the network when online and fall back to the offline cache. Failed module downloads and unavailable WebGL are reported instead of leaving a blank page.
 
 **Check for updates** checks the deployed version and offers an explicit reload. Unsaved changes require confirmation. The service worker never reloads an editing tab automatically. For installations cached by older releases, one hard reload (Ctrl+Shift+R in Firefox on Linux) loads the new updater; this does not erase IndexedDB document recovery.
+
+## DFD web editor
+
+The Pages workflow serves the DFD editor under `dfd/`. For a DFD update, commit the tested static output from the DFD repository to the `dfd-web` branch of this repository. Run `gh workflow run pages.yml --ref master` to publish the new build.
