@@ -26,6 +26,18 @@ pub enum Command {
         patch: Value,
     },
     DocumentState {},
+    VersionCreate {
+        name: String,
+    },
+    VersionList {},
+    VersionRestore {
+        id: Id,
+    },
+    VersionCompare {
+        before: Id,
+        after: Option<Id>,
+        diagram: Option<Id>,
+    },
     NodeTree {},
     ObjectGet {
         id: Id,
@@ -192,6 +204,8 @@ impl Command {
         matches!(
             self,
             Self::DocumentMetadata { .. }
+                | Self::VersionCreate { .. }
+                | Self::VersionRestore { .. }
                 | Self::BlockCreate { .. }
                 | Self::BlockUpdate { .. }
                 | Self::BlockResize { .. }
@@ -237,6 +251,8 @@ pub fn action_specs() -> Vec<ActionSpec> {
                 name.as_str(),
                 "document_state"
                     | "document_serialize"
+                    | "version_list"
+                    | "version_compare"
                     | "node_tree"
                     | "object_get"
                     | "validate"

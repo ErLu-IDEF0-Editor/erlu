@@ -37,6 +37,13 @@ model. A FEO stores an independent copy with its own object IDs. Deleting a sour
 decomposition also removes its supplementary diagrams as part of the same
 undoable edit.
 
+The optional `idef0.versions` feature stores named snapshots in `versions`,
+keyed by stable numeric IDs from the document allocator. A snapshot contains
+the model and its extensions at the moment it was saved. Snapshots omit the
+version history itself. Restoring a snapshot preserves the saved versions and
+the ID allocator's high-water mark. Files without versions keep the previous
+layout.
+
 The executable feature registry is `erlu-core::format::FEATURE_REGISTRY`.
 A feature changing model meaning must be required. Optional features may add
 ignorable metadata. Unknown required features and unknown major versions fail

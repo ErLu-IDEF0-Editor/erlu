@@ -8,6 +8,7 @@ pub mod model;
 pub mod render;
 pub mod routing;
 pub mod validation;
+pub mod versions;
 pub use actions::*;
 pub use engine::*;
 pub use model::*;

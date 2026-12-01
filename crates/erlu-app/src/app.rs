@@ -1,8 +1,11 @@
 mod canvas;
 mod dialogs;
+#[cfg(not(target_arch = "wasm32"))]
+mod git_history;
 mod menus;
 #[cfg(target_os = "linux")]
 mod system_theme;
+mod versions;
 
 use eframe::egui::{self, Color32, Key, PointerButton, Pos2, Rect, Stroke, Vec2};
 use erlu_core::{
@@ -108,6 +111,7 @@ struct Dialogs {
     report_export: Option<(String, String)>,
     report_confirm: Option<PluginConfirmation>,
     tree: bool,
+    versions: Option<versions::VersionDialog>,
     supplement: Option<SupplementForm>,
     delete_supplement: Option<Id>,
     export: bool,
@@ -586,6 +590,7 @@ impl eframe::App for ErluApp {
             self.dialogs.call = false;
             self.dialogs.swap = false;
             self.dialogs.tree = false;
+            self.dialogs.versions = None;
             self.dialogs.supplement = None;
             self.dialogs.delete_supplement = None;
             self.dialogs.startup = false;
@@ -648,6 +653,7 @@ impl eframe::App for ErluApp {
         });
         egui::CentralPanel::default().show(ui, |ui| self.canvas(ui, &s));
         self.dialogs(&ctx, &s);
+        self.version_dialog(&ctx, &s);
         ctx.request_repaint_after(std::time::Duration::from_millis(150));
     }
     fn save(&mut self, storage: &mut dyn eframe::Storage) {

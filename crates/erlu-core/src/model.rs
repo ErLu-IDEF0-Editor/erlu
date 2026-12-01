@@ -312,6 +312,8 @@ pub struct Document {
     pub id_sequence: Id,
     pub meta: Metadata,
     pub diagrams: BTreeMap<Id, Diagram>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub versions: BTreeMap<Id, crate::versions::Version>,
     #[serde(default)]
     pub extensions: Extra,
     #[serde(default, flatten)]
@@ -325,6 +327,7 @@ pub const FEATURES: &[&str] = &[
     "abc.costs",
     "appearance.colors",
     SUPPLEMENT_FEATURE,
+    crate::versions::FEATURE,
 ];
 impl Default for Document {
     fn default() -> Self {
@@ -339,7 +342,9 @@ impl Default for Document {
             features: Features {
                 required: FEATURES
                     .iter()
-                    .filter(|&&feature| feature != SUPPLEMENT_FEATURE)
+                    .filter(|&&feature| {
+                        ![SUPPLEMENT_FEATURE, crate::versions::FEATURE].contains(&feature)
+                    })
                     .map(|s| s.to_string())
                     .collect(),
                 optional: BTreeSet::new(),
@@ -366,6 +371,7 @@ impl Default for Document {
                 );
                 d
             })]),
+            versions: BTreeMap::new(),
             extensions: Extra::new(),
             extra: Extra::new(),
         }
@@ -509,12 +515,15 @@ impl Serialize for Document {
         for (key, v) in &self.extra {
             value[key] = v.clone();
         }
+        if !self.versions.is_empty() {
+            value["versions"] = serde_json::json!(self.versions);
+        }
         merge_future(&mut value, &self.preserved, "");
         value.serialize(serializer)
     }
 }
 fn merge_future(current: &mut Value, old: &Value, field: &str) {
-    if field == "extensions" {
+    if ["extensions", "versions"].contains(&field) {
         return;
     }
     if current.get("kind").is_some() && current.get("kind") != old.get("kind") {

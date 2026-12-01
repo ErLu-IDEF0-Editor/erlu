@@ -38,6 +38,15 @@
       "type": "integer",
       "format": "uint64",
       "minimum": 0
+    },
+    "versions": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^\\d+$": {
+          "$ref": "#/$defs/Version"
+        }
+      }
     }
   },
   "additionalProperties": true,
@@ -605,6 +614,21 @@
       "enum": [
         "node_tree",
         "feo"
+      ]
+    },
+    "Version": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "snapshot": {
+          "$ref": "#"
+        }
+      },
+      "required": [
+        "name",
+        "snapshot"
       ]
     }
   }

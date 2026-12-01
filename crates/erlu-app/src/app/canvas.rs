@@ -182,99 +182,7 @@ impl ErluApp {
         };
         let scene = render::scene_localized(&preview, s.view.diagram, dark, None, &self.language);
         for (primitive_index, primitive) in scene.primitives.into_iter().enumerate() {
-            match primitive {
-                Primitive::Rect {
-                    min,
-                    max,
-                    stroke,
-                    fill,
-                    width,
-                    radius,
-                    dashed,
-                } => {
-                    let r = Rect::from_two_pos(to_screen(min), to_screen(max));
-                    if fill != "none" {
-                        painter.rect_filled(r, radius as f32 * scale, parse_color(&fill));
-                    }
-                    if dashed {
-                        for (a, b) in [
-                            (r.left_top(), r.right_top()),
-                            (r.right_top(), r.right_bottom()),
-                            (r.right_bottom(), r.left_bottom()),
-                            (r.left_bottom(), r.left_top()),
-                        ] {
-                            painter.add(egui::Shape::dashed_line(
-                                &[a, b],
-                                Stroke::new((width as f32 * scale).max(0.7), parse_color(&stroke)),
-                                2. * scale,
-                                1.2 * scale,
-                            ));
-                        }
-                    } else {
-                        painter.rect_stroke(
-                            r,
-                            radius as f32 * scale,
-                            Stroke::new((width as f32 * scale).max(0.7), parse_color(&stroke)),
-                            egui::StrokeKind::Inside,
-                        );
-                    }
-                }
-                Primitive::Line {
-                    points,
-                    color,
-                    width,
-                    dashed,
-                } => {
-                    if dashed {
-                        painter.add(egui::Shape::dashed_line(
-                            &points.into_iter().map(to_screen).collect::<Vec<_>>(),
-                            Stroke::new((width as f32 * scale).max(0.7), parse_color(&color)),
-                            2. * scale,
-                            1.2 * scale,
-                        ));
-                    } else {
-                        painter.add(egui::Shape::line(
-                            points.into_iter().map(to_screen).collect(),
-                            Stroke::new((width as f32 * scale).max(0.7), parse_color(&color)),
-                        ));
-                    }
-                }
-                Primitive::Text {
-                    pos,
-                    text,
-                    size,
-                    color,
-                    center,
-                    right,
-                } => {
-                    painter.text(
-                        to_screen(pos),
-                        if right {
-                            egui::Align2::RIGHT_CENTER
-                        } else if center {
-                            egui::Align2::CENTER_CENTER
-                        } else {
-                            egui::Align2::LEFT_CENTER
-                        },
-                        localization::display_text(&text),
-                        egui::FontId::proportional((size as f32 * scale).max(5.)),
-                        parse_color(&color),
-                    );
-                }
-                Primitive::Circle {
-                    pos,
-                    radius,
-                    color,
-                    fill,
-                } => {
-                    painter.circle(
-                        to_screen(pos),
-                        radius as f32 * scale,
-                        parse_color(&fill),
-                        Stroke::new(0.8, parse_color(&color)),
-                    );
-                }
-            }
+            paint_primitive(&painter, primitive, scale, to_screen);
 
             if primitive_index == 0 && s.view.grid.enabled && tree.is_none() {
                 let (lo, hi) = s.document.content();
@@ -964,4 +872,105 @@ fn drag_delta(positions: &BTreeMap<Id, Point>, delta: Point, grid: routing::Grid
         .values()
         .next()
         .map_or(delta, |origin| grid.snap(*origin + delta) - *origin)
+}
+
+pub(super) fn paint_primitive(
+    painter: &egui::Painter,
+    primitive: Primitive,
+    scale: f32,
+    to_screen: impl Fn(Point) -> Pos2,
+) {
+    match primitive {
+        Primitive::Rect {
+            min,
+            max,
+            stroke,
+            fill,
+            width,
+            radius,
+            dashed,
+        } => {
+            let r = Rect::from_two_pos(to_screen(min), to_screen(max));
+            if fill != "none" {
+                painter.rect_filled(r, radius as f32 * scale, parse_color(&fill));
+            }
+            if dashed {
+                for (a, b) in [
+                    (r.left_top(), r.right_top()),
+                    (r.right_top(), r.right_bottom()),
+                    (r.right_bottom(), r.left_bottom()),
+                    (r.left_bottom(), r.left_top()),
+                ] {
+                    painter.add(egui::Shape::dashed_line(
+                        &[a, b],
+                        Stroke::new((width as f32 * scale).max(0.7), parse_color(&stroke)),
+                        2. * scale,
+                        1.2 * scale,
+                    ));
+                }
+            } else {
+                painter.rect_stroke(
+                    r,
+                    radius as f32 * scale,
+                    Stroke::new((width as f32 * scale).max(0.7), parse_color(&stroke)),
+                    egui::StrokeKind::Inside,
+                );
+            }
+        }
+        Primitive::Line {
+            points,
+            color,
+            width,
+            dashed,
+        } => {
+            if dashed {
+                painter.add(egui::Shape::dashed_line(
+                    &points.into_iter().map(to_screen).collect::<Vec<_>>(),
+                    Stroke::new((width as f32 * scale).max(0.7), parse_color(&color)),
+                    2. * scale,
+                    1.2 * scale,
+                ));
+            } else {
+                painter.add(egui::Shape::line(
+                    points.into_iter().map(to_screen).collect(),
+                    Stroke::new((width as f32 * scale).max(0.7), parse_color(&color)),
+                ));
+            }
+        }
+        Primitive::Text {
+            pos,
+            text,
+            size,
+            color,
+            center,
+            right,
+        } => {
+            painter.text(
+                to_screen(pos),
+                if right {
+                    egui::Align2::RIGHT_CENTER
+                } else if center {
+                    egui::Align2::CENTER_CENTER
+                } else {
+                    egui::Align2::LEFT_CENTER
+                },
+                localization::display_text(&text),
+                egui::FontId::proportional((size as f32 * scale).max(5.)),
+                parse_color(&color),
+            );
+        }
+        Primitive::Circle {
+            pos,
+            radius,
+            color,
+            fill,
+        } => {
+            painter.circle(
+                to_screen(pos),
+                radius as f32 * scale,
+                parse_color(&fill),
+                Stroke::new(0.8, parse_color(&color)),
+            );
+        }
+    }
 }

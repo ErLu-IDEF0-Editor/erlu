@@ -257,6 +257,60 @@ impl Engine {
                 self.view.resolved_dark = resolved_dark;
                 Ok(json!({}))
             }
+            Command::VersionCreate { name } => {
+                let name = name.trim();
+                if !versions::valid_name(name) {
+                    return Err(error(
+                        "invalid_arguments",
+                        "Enter a version name between 1 and 120 characters",
+                    ));
+                }
+                let mut snapshot = self.document.clone();
+                snapshot.versions.clear();
+                snapshot.features.optional.remove(versions::FEATURE);
+                snapshot.id_sequence = self.next_id();
+                let id = self.allocate_id();
+                self.document
+                    .features
+                    .optional
+                    .insert(versions::FEATURE.into());
+                self.document.versions.insert(
+                    id,
+                    versions::Version {
+                        name: name.into(),
+                        snapshot: std::sync::Arc::new(snapshot),
+                    },
+                );
+                Ok(json!({"id":id}))
+            }
+            Command::VersionList {} => Ok(json!(
+                self.document
+                    .versions
+                    .iter()
+                    .map(|(&id, version)| json!({"id":id,"name":version.name}))
+                    .collect::<Vec<_>>()
+            )),
+            Command::VersionRestore { id } => {
+                let mut restored = (*self.document.version(id)?.snapshot).clone();
+                restored.id_sequence = self.next_id();
+                restored.versions = std::mem::take(&mut self.document.versions);
+                restored.features.optional.insert(versions::FEATURE.into());
+                self.document = restored;
+                Ok(json!({}))
+            }
+            Command::VersionCompare {
+                before,
+                after,
+                diagram,
+            } => {
+                let left = &self.document.version(before)?.snapshot;
+                let right = after
+                    .map(|id| self.document.version(id))
+                    .transpose()?
+                    .map_or(&self.document, |v| v.snapshot.as_ref());
+                let diagram = diagram.unwrap_or(self.view.diagram);
+                Ok(json!(versions::compare(left, right, diagram)?))
+            }
             Command::DocumentSerialize {} => Ok(json!({"json":self.serialize_document()})),
             Command::DocumentSaved { revision } => {
                 self.mark_saved(revision)?;
@@ -1346,6 +1400,23 @@ pub fn read_document(text: &str) -> Result<Document> {
     let mut doc: Document = serde_json::from_value(value.clone())
         .map_err(|e| error("invalid_document", e.to_string()))?;
     doc.preserved = crate::model::unknown_fields(&value, &serde_json::to_value(&doc).unwrap());
+    for (&id, version) in &mut doc.versions {
+        let snapshot = std::sync::Arc::make_mut(&mut version.snapshot);
+        if !snapshot.versions.is_empty()
+            || snapshot.features.optional.contains(versions::FEATURE)
+            || snapshot.features.required.contains(versions::FEATURE)
+        {
+            return Err(error(
+                "invalid_document",
+                "Saved versions cannot contain version history",
+            ));
+        }
+        snapshot.preserved = crate::model::unknown_fields(
+            &value["versions"][id.to_string()]["snapshot"],
+            &serde_json::to_value(&snapshot).unwrap(),
+        );
+        validate_structure(snapshot)?;
+    }
     validate_structure(&doc)?;
     Ok(doc)
 }
@@ -1526,6 +1597,19 @@ pub fn validate_structure(doc: &Document) -> Result<()> {
             if a.call_ref.is_some_and(|r| !d.blocks.contains_key(&r)) {
                 return Err(fail("Missing call reference"));
             }
+        }
+    }
+    if !doc.versions.is_empty() && !doc.features.optional.contains(versions::FEATURE) {
+        return Err(fail("Version history feature missing"));
+    }
+    for (&id, version) in &doc.versions {
+        if id == 0
+            || !seen.insert(id)
+            || !versions::valid_name(&version.name)
+            || version.snapshot.id_sequence > id
+            || !version.snapshot.versions.is_empty()
+        {
+            return Err(fail("Invalid saved version"));
         }
     }
     if seen.iter().any(|id| *id >= doc.id_sequence) {

@@ -46,6 +46,11 @@ pub const FEATURE_REGISTRY: &[FeatureSpec] = &[
         introduced_minor: 0,
         dependencies: &["idef0"],
     },
+    FeatureSpec {
+        name: crate::versions::FEATURE,
+        introduced_minor: 0,
+        dependencies: &["idef0"],
+    },
 ];
 pub struct Migration {
     pub from_minor: u32,

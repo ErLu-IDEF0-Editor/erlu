@@ -19,6 +19,13 @@ rename it or set FEO notes with `supplement_update`, and remove it with
 `supplement_delete`. The existing `node_tree` action continues to return the
 model hierarchy for navigation.
 
+Use `version_create` with a name and `version_list` to manage saved snapshots.
+`version_compare` takes a baseline ID in `before`, an optional saved version ID
+in `after` and an optional diagram ID. By default it compares the baseline
+with the current model on the active diagram. The response includes any
+diagram-level change and stable IDs of added, removed and modified objects.
+`version_restore` restores a snapshot as one undoable edit.
+
 ## Desktop MCP
 
 Use a process-launching client configuration, for example:

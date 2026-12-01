@@ -21,6 +21,19 @@ impl ErluApp {
                 }
                 if ui.button(self.ui_text("Swap numbers…")).clicked() {self.dialogs.swap=true;ui.close();}
                 if ui.button(self.ui_text("Call Mechanism add")).clicked() {self.dialogs.call=true;ui.close();}
+                let versions = ui.button(self.ui_text("Versions…"));
+                ui_target("menu.versions", &versions, None);
+                if versions.clicked() {
+                    self.dialogs.versions = Some(versions::VersionDialog::new(snapshot));
+                    ui.close();
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                if ui.button(self.ui_text("Compare Git commits…")).clicked() {
+                    self.dialogs.versions = Some(versions::VersionDialog::git(
+                        snapshot, &self.file_name, ui.ctx(),
+                    ));
+                    ui.close();
+                }
                 let properties=ui.button(self.ui_text("Properties…"));
                 ui_target("menu.properties",&properties,None);
                 if properties.clicked() {
@@ -426,6 +439,7 @@ impl ErluApp {
             || self.dialogs.block.is_some()
             || self.dialogs.arrow.is_some()
             || self.dialogs.report.is_some()
+            || self.dialogs.versions.is_some()
             || self.dialogs.tree
             || self.dialogs.supplement.is_some()
             || self.dialogs.delete_supplement.is_some()

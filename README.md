@@ -12,6 +12,8 @@ It is intended for analysts, engineers, and architects who use IDEF0 to understa
 
 - **IDEF0 modeling:** function blocks, orthogonal arrows, branches, decomposition, inherited interfaces, tunnels, and function references.
 - **Document-wide history:** undo and redo survive navigation between diagrams and cover changes made through the UI, AI, and plugins.
+- **Version history:** use **Edit → Versions** to save named model snapshots, compare diagrams, and restore a version as an undoable edit.
+- **Git comparison (desktop):** open a model in a Git working tree and use **Edit → Compare Git commits…**. Uses the system Git on PATH and the history of the file at its current repository path. The working tree is left untouched.
 - **Model validation:** diagnostics for structure, connections, numbering, and IDEF0 semantic rules.
 - **Cost analysis:** assign function costs and calculate totals through decomposition.
 - **Export:** PDF, SVG, and Markdown.
