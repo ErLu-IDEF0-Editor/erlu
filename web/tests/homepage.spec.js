@@ -18,7 +18,8 @@ test('homepage supports all published languages, shareable URLs and RTL without 
    await page.setViewportSize({width,height:900});
    const options=page.locator('#download-options');
    await options.locator('summary').click();
-   await expect(options.getByRole('link')).toHaveCount(3);
+   await expect(options.getByRole('link')).toHaveCount(4);
+   await expect(options.getByRole('link',{name:text.nixosGuide})).toHaveAttribute('href',`./nixos/?lang=${language}`);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${language} at ${width}px`).toBe(true);
    await page.keyboard.press('Escape');
    await expect(options.locator('summary')).toBeFocused();
