@@ -62,7 +62,10 @@ fn all_languages_work_through_actions_without_changing_documents() {
         ("de-DE", "de"),
         ("sr_RS.UTF-8", "sr"),
         ("pt-BR", "pt"),
+        ("pt_BR.UTF-8", "pt"),
+        ("vi-VN", "vi"),
         ("ko-KR", "ko"),
+        ("ja-JP", "ja"),
     ] {
         assert_eq!(locale_language(locale), lang);
     }

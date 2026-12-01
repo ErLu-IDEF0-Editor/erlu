@@ -48,8 +48,10 @@ impl ErluApp {
                         ui.close();
                     }
                 }
-                for (label,theme) in [("Follow system theme",Theme::System),("Dark mode",Theme::Dark),("Light mode",Theme::Light)] {
-                    if ui.selectable_label(snapshot.view.theme==theme,self.ui_text(label)).clicked() {
+                for (id,label,theme) in [("system","Follow system theme",Theme::System),("dark","Dark mode",Theme::Dark),("light","Light mode",Theme::Light)] {
+                    let option = ui.selectable_label(snapshot.view.theme==theme,self.ui_text(label));
+                    ui_target(&format!("view.theme.{id}"), &option, None);
+                    if option.clicked() {
                         self.execute(Command::ViewSet{zoom:None,center:None,theme:Some(theme)});ui.close();
                     }
                 }
@@ -128,6 +130,64 @@ impl ErluApp {
                 }
             });
             ui_target("menu.language",&language_menu.response,None);
+            let diagrams = ui.menu_button(self.ui_text("Diagrams"), |ui| {
+                let active = &snapshot.document.diagrams[&snapshot.view.diagram];
+                let source = active.supplement.as_ref().map_or(active.id, |s| s.source);
+                let mut new_diagram = None;
+                for (key, label, kind, source) in [
+                    ("tree.model", "New model tree", SupplementKind::NodeTree, snapshot.document.root),
+                    ("tree.branch", "New branch tree", SupplementKind::NodeTree, source),
+                    ("feo", "New FEO diagram", SupplementKind::Feo, source),
+                ] {
+                    if key == "tree.branch" && source == snapshot.document.root {
+                        continue;
+                    }
+                    let button = ui.button(self.ui_text(label));
+                    ui_target(&format!("diagrams.create.{key}"), &button, None);
+                    if button.clicked() {
+                        let title = match kind {
+                            SupplementKind::NodeTree => self.tr("Node tree"),
+                            SupplementKind::Feo => "FEO".to_owned(),
+                        };
+                        new_diagram = Some(Command::SupplementCreate { source, kind, title });
+                        ui.close();
+                    }
+                }
+                if let Some(command) = new_diagram
+                    && let Some(result) = self.execute(command)
+                    && let Some(diagram) = result.result["diagram"].as_u64()
+                {
+                    self.execute(Command::Navigate { diagram });
+                }
+                if let Some(supplement) = &active.supplement {
+                    ui.separator();
+                    let properties = ui.button(self.ui_text("Diagram properties…"));
+                    ui_target("diagrams.properties", &properties, None);
+                    if properties.clicked() {
+                        self.dialogs.supplement = Some(SupplementForm { diagram: active.id, supplement: supplement.clone() });
+                        ui.close();
+                    }
+                    if ui.button(self.ui_text("Delete diagram…")).clicked() {
+                        self.dialogs.delete_supplement = Some(active.id);
+                        ui.close();
+                    }
+                }
+                if snapshot.document.diagrams.values().any(|d| d.supplement.is_some()) {
+                    ui.separator();
+                    egui::ScrollArea::vertical().max_height(260.).show(ui, |ui| {
+                        for d in snapshot.document.diagrams.values().filter(|d| d.supplement.is_some()) {
+                            let label = format!("{} · {}", snapshot.document.node(d.id), snapshot.document.title(d.id));
+                            let item = ui.selectable_label(active.id == d.id, localization::display_text(&label));
+                            ui_target(&format!("diagrams.open.{}", d.id), &item, Some(&label));
+                            if item.clicked() {
+                                self.execute(Command::Navigate { diagram: d.id });
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+            });
+            ui_target("menu.diagrams", &diagrams.response, None);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(format!("{}{}",if snapshot.dirty(){"● "}else{""},snapshot.document.meta.title));
             });
@@ -367,6 +427,8 @@ impl ErluApp {
             || self.dialogs.arrow.is_some()
             || self.dialogs.report.is_some()
             || self.dialogs.tree
+            || self.dialogs.supplement.is_some()
+            || self.dialogs.delete_supplement.is_some()
             || self.dialogs.export
             || self.dialogs.colors
             || self.dialogs.call

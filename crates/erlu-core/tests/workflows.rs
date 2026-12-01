@@ -20,6 +20,46 @@ fn edge(port: Port) -> Endpoint {
     Endpoint::new(Anchor::Boundary { port, t: 0.5 })
 }
 #[test]
+fn resized_blocks_keep_arrow_attachments_when_saved_and_moved() {
+    let mut legacy = serde_json::to_value(Document::default()).unwrap();
+    legacy["diagrams"]["1"]["blocks"]["2"]
+        .as_object_mut()
+        .unwrap()
+        .remove("size");
+    let mut e = Engine::from_file(&legacy.to_string()).unwrap();
+    let original = e.document.block(2).unwrap().clone();
+    assert_eq!(original.size, DEFAULT_BLOCK_SIZE);
+    let arrow_id = call(
+        &mut e,
+        "arrow_create",
+        json!({"from":ep(2,Port::Output),"to":edge(Port::Output)}),
+    )
+    .result["id"]
+        .as_u64()
+        .unwrap();
+    let size = Point::new(90., 48.);
+    call(&mut e, "block_resize", json!({"id":2,"size":size}));
+    let reopened = Engine::from_file(&e.serialize_document()).unwrap();
+    assert_eq!(reopened.document.block(2).unwrap().size, size);
+    let arrow = &reopened.document.diagrams[&1].arrows[&arrow_id];
+    let path = render::route(&reopened.document, 1, arrow);
+    assert_eq!(path[0], original.pos + Point::new(size.x, size.y / 2.));
+    assert!(
+        path.windows(2)
+            .all(|pair| pair[0].x == pair[1].x || pair[0].y == pair[1].y)
+    );
+
+    call(
+        &mut e,
+        "objects_move",
+        json!({"positions":{"2":{"x":500,"y":500}}}),
+    );
+    assert_eq!(
+        e.document.block(2).unwrap().corner(),
+        e.document.content().1
+    );
+}
+#[test]
 fn transactions_rollback_all_and_revisions_detect_conflicts() {
     let mut e = Engine::default();
     let original = e.document.clone();
@@ -343,6 +383,126 @@ fn migration_registry_is_contiguous_and_feature_registry_matches_schema() {
     let registry: std::collections::BTreeSet<_> =
         format::FEATURE_REGISTRY.iter().map(|f| f.name).collect();
     assert_eq!(registry, FEATURES.iter().copied().collect());
+}
+
+#[test]
+fn supplementary_diagrams_round_trip_without_changing_the_model() {
+    let mut e = Engine::default();
+    let control = call(
+        &mut e,
+        "arrow_create",
+        json!({
+            "from": edge(Port::Control), "to": ep(2, Port::Control), "label": "Policy"
+        }),
+    )
+    .result["id"]
+        .as_u64()
+        .unwrap();
+    call(&mut e, "decompose", json!({"block":2}));
+    let source = e.view.diagram;
+    let first = block(&mut e, -55., 0.);
+    let second = block(&mut e, 30., 0.);
+    let inherited = *e.document.diagrams[&source].arrows.keys().next().unwrap();
+    call(
+        &mut e,
+        "interface_connect",
+        json!({"id":inherited,"endpoint":ep(first, Port::Control)}),
+    );
+    call(
+        &mut e,
+        "arrow_create",
+        json!({
+            "from":ep(first, Port::Output), "to":ep(second, Port::Input), "label":"Work product"
+        }),
+    );
+    let original = e.document.diagrams[&source].clone();
+    let diagnostics = serde_json::to_value(validation::validate(&e.document)).unwrap();
+    let tree = call(
+        &mut e,
+        "supplement_create",
+        json!({
+            "source":source,"kind":"node_tree","title":"Branch"
+        }),
+    )
+    .result["diagram"]
+        .as_u64()
+        .unwrap();
+    let feo = call(
+        &mut e,
+        "supplement_create",
+        json!({
+            "source":source,"kind":"feo","title":"Alternative"
+        }),
+    )
+    .result["diagram"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(
+        e.document.diagrams[&feo].arrows.len(),
+        original.arrows.len()
+    );
+    assert!(
+        e.document.diagrams[&feo]
+            .arrows
+            .values()
+            .all(|a| a.interface.is_none())
+    );
+    let copy = *e.document.diagrams[&feo].blocks.keys().next().unwrap();
+    assert_ne!(copy, first);
+    assert!(e.call("decompose", json!({"block":copy}), None).is_err());
+    call(
+        &mut e,
+        "block_update",
+        json!({"id":copy,"title":"Alternative function"}),
+    );
+    call(
+        &mut e,
+        "supplement_update",
+        json!({
+            "diagram":feo,"title":"Alternative","notes":"Explanation & detail"
+        }),
+    );
+    assert_eq!(e.document.diagrams[&source], original);
+    assert_eq!(
+        e.document.diagrams[&e.document.root].arrows[&control].label,
+        "Policy"
+    );
+    assert_eq!(
+        serde_json::to_value(validation::validate(&e.document)).unwrap(),
+        diagnostics
+    );
+
+    call(
+        &mut e,
+        "block_update",
+        json!({"id":first,"title":"Live function"}),
+    );
+    assert!(render::svg(&e.document, tree, false, None).contains("Live function"));
+    assert!(render::svg(&e.document, feo, false, None).contains("Explanation &amp; detail"));
+    let reopened = Engine::from_file(&e.serialize_document()).unwrap();
+    assert_eq!(reopened.document.diagrams[&feo], e.document.diagrams[&feo]);
+    assert_eq!(
+        reopened.document.diagrams[&tree],
+        e.document.diagrams[&tree]
+    );
+    assert!(
+        render::pdf(&reopened.document, &[tree, feo], true, false)
+            .unwrap()
+            .starts_with(b"%PDF")
+    );
+
+    call(&mut e, "navigate", json!({"diagram":feo}));
+    call(&mut e, "supplement_delete", json!({"diagram":feo}));
+    assert_eq!(e.view.diagram, source);
+    call(&mut e, "undo", json!({}));
+    assert!(e.document.diagrams.contains_key(&feo));
+    call(&mut e, "objects_delete", json!({"ids":[2]}));
+    assert!(!e.document.diagrams.contains_key(&tree));
+    assert!(!e.document.diagrams.contains_key(&feo));
+    assert!(!e.document.features.required.contains(SUPPLEMENT_FEATURE));
+    call(&mut e, "undo", json!({}));
+    assert!(e.document.diagrams.contains_key(&tree));
+    assert!(e.document.diagrams.contains_key(&feo));
 }
 
 #[test]

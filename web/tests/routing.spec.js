@@ -71,3 +71,47 @@ test('grid checkbox survives a slow rendered frame without losing a short mouse 
  const after=(await call(page,'document_state')).response;
  expect(after.revision).toBe(before.revision);expect(after.result.document).toEqual(before.result.document);
 });
+
+for (const shortClick of [true, false]) {
+ test(`mouse ${shortClick?'click with delayed delivery':'hold'} across a slow frame preserves grid click timing`,async({page})=>{
+  await ready(page);
+  await call(page,'block_update',{id:2,title:'Slow frame input timing'});
+  const before=(await call(page,'document_state')).response;
+  expect(before.result.view.grid.enabled).toBe(false);
+  await clickUi(page,'menu.view');
+  await page.waitForFunction(()=>window.erluRuntime.uiSnapshot().targets['view.grid']?.enabled);
+
+  const duration=await page.locator('#erlu').evaluate((canvas,shortClick)=>{
+   const grid=window.erluRuntime.uiSnapshot().targets['view.grid'];
+   const rect=canvas.getBoundingClientRect();
+   const pointer={
+    bubbles:true,cancelable:true,pointerType:'mouse',pointerId:1,isPrimary:true,button:0,
+    clientX:rect.left+grid.x+grid.width/2,clientY:rect.top+grid.y+grid.height/2,
+   };
+   const down=new PointerEvent('pointerdown',{...pointer,buttons:1});
+   const release=()=>new PointerEvent('pointerup',pointer);
+   // Construct the short release before the stall, then deliver it after it.
+   // Construct the long release after the stall to represent a real hold.
+   const queuedRelease=shortClick?release():null;
+   canvas.dispatchEvent(down);
+   return new Promise(resolve=>requestAnimationFrame(()=>{
+    const until=performance.now()+1100;
+    while(performance.now()<until){}
+    // Let the other callbacks in this frame complete before delivering input.
+    setTimeout(()=>{
+     const up=queuedRelease??release();
+     canvas.dispatchEvent(up);
+     resolve(up.timeStamp-down.timeStamp);
+    },0);
+   }));
+  },shortClick);
+
+  if(shortClick)expect(duration).toBeLessThan(800);
+  else expect(duration).toBeGreaterThanOrEqual(1100);
+  // eframe processes pointerup synchronously. Read the state after dispatch.
+  const after=(await call(page,'document_state')).response;
+  expect(after.result.view.grid.enabled).toBe(shortClick);
+  expect(after.revision).toBe(before.revision);
+  expect(after.result.document).toEqual(before.result.document);
+ });
+}

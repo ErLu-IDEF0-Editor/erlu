@@ -11,7 +11,29 @@ export function validatePluginConfirmation(manifest,result,revision) {
     || !manifest.actions.some(a=>a.kind==='command'&&followup.name===`plugin_${manifest.id}_${a.name.replaceAll('.','_')}`))
     throw new Error('Preview must reference a write action from the same plugin at the snapshot revision');
 }
-export function createRuntime() {
+export function createRuntime(canvas) {
+  let mousePress, mouseReleaseDuration;
+  // Capture before eframe runs egui synchronously in its pointer handlers.
+  canvas.addEventListener('pointerdown', event => {
+    mouseReleaseDuration = undefined;
+    mousePress = event.pointerType === 'mouse' && event.button >= 0 && event.button <= 4
+      ? event : undefined;
+  }, true);
+  canvas.ownerDocument.addEventListener('pointerup', event => {
+    if (event.pointerId !== mousePress?.pointerId) return;
+    const duration = event.timeStamp - mousePress.timeStamp;
+    if (event.button === mousePress.button && Number.isFinite(duration) && duration >= 0) {
+      mouseReleaseDuration = duration / 1000;
+    }
+    mousePress = undefined;
+  }, true);
+  function clearMouseTiming() {
+    mousePress = mouseReleaseDuration = undefined;
+  }
+  canvas.ownerDocument.addEventListener('pointercancel', event => {
+    if (event.pointerId === mousePress?.pointerId) clearMouseTiming();
+  }, true);
+  addEventListener('blur', clearMouseTiming);
   const recoveryKey = 'current-idef0';
   let handle, enabled = false, allowedOrigin = '', dirty = false, pendingCheckpoint, checkpointTimer;
   let recoveryChecked=false,recoveryPending=false;
@@ -171,6 +193,11 @@ export function createRuntime() {
     }
   }
   return {
+    _mouseClickDuration() {
+      const duration = mousePress ? 0 : mouseReleaseDuration;
+      mouseReleaseDuration = undefined;
+      return duration;
+    },
     _beginUiFrame(){uiFrame++;uiTargets=Object.create(null);},
     _recordUiTarget(json){const target=JSON.parse(json);uiTargets[target.id]=target;},
     uiSnapshot(){return {frame:uiFrame,targets:Object.fromEntries(Object.entries(uiTargets).map(([id,target])=>[id,{...target}]))};},

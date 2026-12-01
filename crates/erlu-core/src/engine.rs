@@ -160,7 +160,16 @@ impl Engine {
             }
         }
         if !self.document.diagrams.contains_key(&self.view.diagram) {
-            self.view.diagram = self.document.root;
+            self.view.diagram = before
+                .document
+                .diagrams
+                .get(&self.view.diagram)
+                .and_then(|d| d.supplement.as_ref())
+                .map(|s| s.source)
+                .filter(|source| self.document.diagrams.contains_key(source))
+                .unwrap_or(self.document.root);
+            self.view.center = Point::default();
+            self.view.zoom = 1.;
         }
         self.view
             .selection
@@ -299,6 +308,7 @@ impl Engine {
                         },
                         number,
                         pos,
+                        size: DEFAULT_BLOCK_SIZE,
                         price: None,
                         color: None,
                         child: None,
@@ -313,6 +323,7 @@ impl Engine {
                 price,
                 clear_price,
             } => {
+                let diagram = self.object_diagram(id)?;
                 let b = self.block_mut(id)?;
                 if let Some(t) = title {
                     b.title = t.replace('\r', "");
@@ -322,7 +333,20 @@ impl Engine {
                 } else if let Some(p) = price {
                     b.price = Some(p);
                 }
-                self.refresh_calls();
+                self.refresh_calls(Some(diagram));
+                Ok(json!({}))
+            }
+            Command::BlockResize { id, size } => {
+                if !size.finite() || size.x <= 0. || size.y <= 0. {
+                    return Err(error(
+                        "invalid_arguments",
+                        "Block size must be finite and positive",
+                    ));
+                }
+                let d = self.object_diagram(id)?;
+                if !routing::resize_block(&mut self.document, d, id, size) {
+                    return Err(error("not_found", "Block not found"));
+                }
                 Ok(json!({}))
             }
             Command::ObjectsMove { positions } => {
@@ -330,10 +354,10 @@ impl Engine {
                 let before = self.document.clone();
                 for (id, pos) in positions {
                     let d = self.object_diagram(id)?;
-                    let pos_block = clamp_block(&self.document, pos);
+                    let bounds = self.document.content();
                     let diag = self.diagram_mut(d)?;
                     if let Some(b) = diag.blocks.get_mut(&id) {
-                        b.pos = pos_block;
+                        b.pos = clamp_block_position(bounds, pos, b.size);
                     } else if let Some(j) = diag.junctions.get_mut(&id) {
                         j.pos = pos;
                     } else {
@@ -347,8 +371,15 @@ impl Engine {
                 Ok(json!({}))
             }
             Command::ObjectsDelete { ids } => {
+                let mut model_changed = ids.is_empty()
+                    && self
+                        .document
+                        .diagrams
+                        .get(&self.view.diagram)
+                        .is_some_and(|d| d.supplement.is_none());
                 for id in &ids {
-                    self.object_diagram(*id)?;
+                    let diagram = self.object_diagram(*id)?;
+                    model_changed |= self.document.diagrams[&diagram].supplement.is_none();
                 }
                 let parents: BTreeSet<_> = ids
                     .iter()
@@ -366,12 +397,15 @@ impl Engine {
                         self.renumber_children(parent)?;
                     }
                 }
-                self.refresh_calls();
-                self.refresh_interfaces()?;
+                if model_changed {
+                    self.refresh_calls(None);
+                    self.refresh_interfaces()?;
+                }
                 Ok(json!({}))
             }
             Command::NumbersSwap { first, second } => {
-                if self.object_diagram(first)? != self.object_diagram(second)? {
+                let diagram = self.object_diagram(first)?;
+                if diagram != self.object_diagram(second)? {
                     return Err(error(
                         "invalid_arguments",
                         "Blocks must belong to the same diagram",
@@ -393,7 +427,7 @@ impl Engine {
                 self.block_mut(second)?.number = a;
                 self.renumber_children(first)?;
                 self.renumber_children(second)?;
-                self.refresh_calls();
+                self.refresh_calls(Some(diagram));
                 Ok(json!({}))
             }
             Command::ArrowCreate {
@@ -404,7 +438,9 @@ impl Engine {
             } => {
                 let d = diagram.unwrap_or(self.view.diagram);
                 let id = self.create_arrow(d, from, to, label)?;
-                self.refresh_interfaces()?;
+                if self.document.diagrams[&d].supplement.is_none() {
+                    self.refresh_interfaces()?;
+                }
                 Ok(json!({"id":id}))
             }
             Command::ArrowUpdate {
@@ -416,6 +452,7 @@ impl Engine {
                 label_hidden,
                 bends,
             } => {
+                let d = self.object_diagram(id)?;
                 let geometry_changed = from.is_some() || to.is_some() || bends.is_some();
                 let inherited = self.arrow_mut(id)?.interface.is_some();
                 if inherited && label.is_some() {
@@ -446,11 +483,13 @@ impl Engine {
                     a.bends = v;
                 }
                 if geometry_changed {
-                    self.normalize_arrow_geometry(self.object_diagram(id)?, id);
+                    self.normalize_arrow_geometry(d, id);
                 }
                 self.propagate_labels(id);
-                self.sync_tunnels(id)?;
-                self.refresh_interfaces()?;
+                if self.document.diagrams[&d].supplement.is_none() {
+                    self.sync_tunnels(id)?;
+                    self.refresh_interfaces()?;
+                }
                 Ok(json!({}))
             }
             Command::ArrowBranch { id, point, target } => {
@@ -491,7 +530,9 @@ impl Engine {
                 } else {
                     None
                 };
-                self.refresh_interfaces()?;
+                if self.document.diagrams[&d].supplement.is_none() {
+                    self.refresh_interfaces()?;
+                }
                 Ok(json!({"junction":junction,"forward":forward,"branch":branch}))
             }
             Command::InterfaceConnect { id, endpoint } => {
@@ -600,7 +641,69 @@ impl Engine {
                     .state = state;
                 Ok(json!({}))
             }
+            Command::SupplementCreate {
+                source,
+                kind,
+                title,
+            } => {
+                let original = self
+                    .document
+                    .diagrams
+                    .get(&source)
+                    .filter(|d| d.supplement.is_none())
+                    .ok_or_else(|| error("invalid_arguments", "Select a source IDEF0 diagram"))?
+                    .clone();
+                let id = self.allocate_id();
+                let mut diagram = match kind {
+                    SupplementKind::NodeTree => Diagram::empty(id, None),
+                    SupplementKind::Feo => self.copy_for_exposition(original, id),
+                };
+                diagram.supplement = Some(Supplement {
+                    kind,
+                    source,
+                    title: title.trim().to_owned(),
+                    notes: String::new(),
+                });
+                self.document
+                    .features
+                    .required
+                    .insert(SUPPLEMENT_FEATURE.into());
+                self.document.diagrams.insert(id, diagram);
+                Ok(json!({"diagram":id}))
+            }
+            Command::SupplementUpdate {
+                diagram,
+                title,
+                notes,
+            } => {
+                let supplement = self
+                    .diagram_mut(diagram)?
+                    .supplement
+                    .as_mut()
+                    .ok_or_else(|| error("invalid_arguments", "Select a supplementary diagram"))?;
+                if let Some(title) = title {
+                    supplement.title = title.trim().to_owned();
+                }
+                if let Some(notes) = notes {
+                    supplement.notes = notes.replace('\r', "");
+                }
+                Ok(json!({}))
+            }
+            Command::SupplementDelete { diagram } => {
+                if self.diagram_mut(diagram)?.supplement.is_none() {
+                    return Err(error("invalid_arguments", "Select a supplementary diagram"));
+                }
+                self.delete_diagram(diagram);
+                Ok(json!({}))
+            }
             Command::Decompose { block } => {
+                let diagram = self.object_diagram(block)?;
+                if self.document.diagrams[&diagram].supplement.is_some() {
+                    return Err(error(
+                        "invalid_arguments",
+                        "Decompose functions in the source diagram",
+                    ));
+                }
                 let existing = self
                     .document
                     .block(block)
@@ -617,22 +720,22 @@ impl Engine {
                     id
                 };
                 self.refresh_interfaces()?;
-                self.view.diagram = id;
-                self.view.selection.clear();
+                self.navigate(id);
                 Ok(json!({"diagram":id}))
             }
             Command::Navigate { diagram } => {
                 if !self.document.diagrams.contains_key(&diagram) {
                     return Err(error("not_found", "Diagram not found"));
                 }
-                self.view.diagram = diagram;
-                self.view.selection.clear();
+                self.navigate(diagram);
                 Ok(json!({}))
             }
             Command::NavigateUp {} => {
-                if let Some(b) = self.document.diagrams[&self.view.diagram].parent_block {
-                    self.view.diagram = self.object_diagram(b)?;
-                    self.view.selection.clear();
+                let d = &self.document.diagrams[&self.view.diagram];
+                if let Some(supplement) = &d.supplement {
+                    self.navigate(supplement.source);
+                } else if let Some(b) = d.parent_block {
+                    self.navigate(self.object_diagram(b)?);
                 }
                 Ok(json!({}))
             }
@@ -685,7 +788,17 @@ impl Engine {
             }
             Command::LanguageSet { language } => {
                 if !crate::localization::supported(&language) {
-                    return Err(error("invalid_arguments", "Unknown interface language"));
+                    return Err(error(
+                        "invalid_arguments",
+                        format!(
+                            "Supported languages: {}",
+                            crate::localization::LANGUAGES
+                                .iter()
+                                .map(|(code, _)| *code)
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        ),
+                    ));
                 }
                 self.view.language = language;
                 Ok(json!({}))
@@ -733,7 +846,20 @@ impl Engine {
                 light,
             } => {
                 let ids = if all {
-                    self.order()
+                    let mut ids = Vec::new();
+                    for source in self.order() {
+                        ids.push(source);
+                        ids.extend(
+                            self.document
+                                .diagrams
+                                .values()
+                                .filter(|d| {
+                                    d.supplement.as_ref().is_some_and(|s| s.source == source)
+                                })
+                                .map(|d| d.id),
+                        );
+                    }
+                    ids
                 } else {
                     vec![self.view.diagram]
                 };
@@ -798,6 +924,74 @@ impl Engine {
         visit(&self.document, self.document.root, &mut out);
         out
     }
+    fn navigate(&mut self, diagram: Id) {
+        if self.document.diagrams[&diagram].supplement.is_some()
+            || self
+                .document
+                .diagrams
+                .get(&self.view.diagram)
+                .is_some_and(|d| d.supplement.is_some())
+        {
+            self.view.center = Point::default();
+            self.view.zoom = 1.;
+        }
+        self.view.diagram = diagram;
+        self.view.selection.clear();
+    }
+    fn copy_for_exposition(&mut self, mut diagram: Diagram, id: Id) -> Diagram {
+        diagram.id = id;
+        diagram.parent_block = None;
+        diagram
+            .arrows
+            .retain(|_, a| !a.interface.as_ref().is_some_and(|i| i.stub));
+        let ids: BTreeMap<_, _> = diagram
+            .blocks
+            .keys()
+            .chain(diagram.junctions.keys())
+            .chain(diagram.arrows.keys())
+            .map(|&old| (old, self.allocate_id()))
+            .collect();
+        diagram.blocks = diagram
+            .blocks
+            .into_values()
+            .map(|mut b| {
+                b.id = ids[&b.id];
+                b.child = None;
+                (b.id, b)
+            })
+            .collect();
+        diagram.junctions = diagram
+            .junctions
+            .into_values()
+            .map(|mut j| {
+                j.id = ids[&j.id];
+                (j.id, j)
+            })
+            .collect();
+        diagram.arrows = diagram
+            .arrows
+            .into_values()
+            .map(|mut a| {
+                a.id = ids[&a.id];
+                a.interface = None;
+                a.call_ref = a.call_ref.map(|old| ids[&old]);
+                if let Some(old) = a.label_source {
+                    a.label_source = ids.get(&old).copied();
+                    if a.label_source.is_none() {
+                        a.label_hidden = false;
+                    }
+                }
+                for endpoint in [&mut a.from, &mut a.to] {
+                    match &mut endpoint.anchor {
+                        Anchor::Block { id, .. } | Anchor::Junction { id } => *id = ids[id],
+                        Anchor::Boundary { .. } => {}
+                    }
+                }
+                (a.id, a)
+            })
+            .collect();
+        diagram
+    }
     fn tree(&self, id: Id) -> Value {
         let d = &self.document.diagrams[&id];
         json!({"diagram":id,"node":self.document.node(id),"title":self.document.title(id),"blocks":d.blocks.values().map(|b|json!({"id":b.id,"number":b.number,"title":b.title,"child":b.child.map(|c|self.tree(c))})).collect::<Vec<_>>()})
@@ -811,7 +1005,16 @@ impl Engine {
         if d == self.document.root {
             return Ok(format!("A{}", "0".repeat(diag.blocks.len() + 1)));
         }
-        let prefix = self.document.node(d);
+        let prefix = self
+            .document
+            .model_node(diag.supplement.as_ref().map_or(d, |s| s.source));
+        if diag.supplement.is_some() && prefix == "A-0" {
+            let used: BTreeSet<_> = diag.blocks.values().map(|b| b.number.as_str()).collect();
+            return Ok((0..)
+                .map(|n| format!("A{n}"))
+                .find(|n| !used.contains(n.as_str()))
+                .unwrap());
+        }
         let prefix = if prefix == "A0" {
             "A".to_string()
         } else {
@@ -870,11 +1073,14 @@ impl Engine {
         }
         Ok(())
     }
-    fn refresh_calls(&mut self) {
+    fn refresh_calls(&mut self, changed: Option<Id>) {
+        let supplement = changed.filter(|id| self.document.diagrams[id].supplement.is_some());
+        let in_scope = |d: &Diagram| supplement.map_or(d.supplement.is_none(), |id| d.id == id);
         let labels: BTreeMap<Id, String> = self
             .document
             .diagrams
             .values()
+            .filter(|d| in_scope(d))
             .flat_map(|d| {
                 d.blocks
                     .values()
@@ -882,6 +1088,9 @@ impl Engine {
             })
             .collect();
         for d in self.document.diagrams.values_mut() {
+            if !in_scope(d) {
+                continue;
+            }
             for a in d.arrows.values_mut() {
                 if let Some(id) = a.call_ref
                     && let Some(l) = labels.get(&id)
@@ -962,11 +1171,24 @@ impl Engine {
     }
     fn delete_diagram(&mut self, id: Id) {
         if let Some(d) = self.document.diagrams.remove(&id) {
+            if d.supplement.is_none() {
+                self.document
+                    .diagrams
+                    .retain(|_, other| !other.supplement.as_ref().is_some_and(|s| s.source == id));
+            }
             for b in d.blocks.values() {
                 if let Some(c) = b.child {
                     self.delete_diagram(c);
                 }
             }
+        }
+        if !self
+            .document
+            .diagrams
+            .values()
+            .any(|d| d.supplement.is_some())
+        {
+            self.document.features.required.remove(SUPPLEMENT_FEATURE);
         }
     }
     fn recalculate(&mut self, d: Id, count: &mut usize) -> Result<Option<f64>> {
@@ -1103,10 +1325,12 @@ pub fn valid_color(c: &str) -> bool {
     c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 pub fn clamp_block(doc: &Document, p: Point) -> Point {
-    let (min, max) = doc.content();
+    clamp_block_position(doc.content(), p, DEFAULT_BLOCK_SIZE)
+}
+pub fn clamp_block_position((min, max): (Point, Point), p: Point, size: Point) -> Point {
     Point::new(
-        p.x.clamp(min.x, max.x - 53.),
-        p.y.clamp(min.y, max.y - 26.5),
+        p.x.clamp(min.x, (max.x - size.x).max(min.x)),
+        p.y.clamp(min.y, (max.y - size.y).max(min.y)),
     )
 }
 pub fn read_document(text: &str) -> Result<Document> {
@@ -1153,6 +1377,7 @@ pub fn validate_structure(doc: &Document) -> Result<()> {
     }
     let mut seen = BTreeSet::new();
     let mut child_links = BTreeSet::new();
+    let mut supplements = 0;
     if doc.id_sequence < 3 || doc.id_sequence > 9_007_199_254_740_990 {
         return Err(fail("Invalid ID allocator"));
     }
@@ -1166,9 +1391,46 @@ pub fn validate_structure(doc: &Document) -> Result<()> {
                 format!("Notation {}", d.notation),
             ));
         }
+        if let Some(s) = &d.supplement {
+            supplements += 1;
+            if id == doc.root
+                || d.parent_block.is_some()
+                || doc
+                    .diagrams
+                    .get(&s.source)
+                    .is_none_or(|source| source.supplement.is_some())
+            {
+                return Err(fail("Invalid supplementary diagram source"));
+            }
+            if s.title.trim().is_empty()
+                || s.title.chars().count() > MAX_SUPPLEMENT_TITLE
+                || s.title.contains(['\n', '\r'])
+                || s.notes.chars().count() > MAX_FEO_NOTES
+            {
+                return Err(error(
+                    "invalid_arguments",
+                    "Invalid supplementary diagram title or notes",
+                ));
+            }
+            if s.kind == SupplementKind::NodeTree
+                && (!s.notes.is_empty()
+                    || !d.blocks.is_empty()
+                    || !d.junctions.is_empty()
+                    || !d.arrows.is_empty())
+            {
+                return Err(fail("The node tree is generated from its source"));
+            }
+        }
         for (&id, b) in &d.blocks {
             if id != b.id || id == 0 || !seen.insert(id) || !b.pos.finite() {
                 return Err(fail("Invalid block identity/position"));
+            }
+            if !b.size.finite()
+                || !b.corner().finite()
+                || b.size.x < MIN_BLOCK_SIZE.x
+                || b.size.y < MIN_BLOCK_SIZE.y
+            {
+                return Err(fail("Invalid block size"));
             }
             if b.price
                 .is_some_and(|p| !p.is_finite() || !(0.0..=1e9).contains(&p))
@@ -1179,11 +1441,12 @@ pub fn validate_structure(doc: &Document) -> Result<()> {
                 return Err(fail("Invalid block color"));
             }
             if let Some(c) = b.child
-                && (!child_links.insert(c)
+                && (d.supplement.is_some()
+                    || !child_links.insert(c)
                     || doc
                         .diagrams
                         .get(&c)
-                        .is_none_or(|d| d.parent_block != Some(id)))
+                        .is_none_or(|d| d.parent_block != Some(id) || d.supplement.is_some()))
             {
                 return Err(fail("Invalid decomposition link"));
             }
@@ -1226,7 +1489,7 @@ pub fn validate_structure(doc: &Document) -> Result<()> {
                 }
             }
             let stub = a.interface.as_ref().is_some_and(|i| i.stub);
-            if a.call_ref.is_none() && !stub {
+            if d.supplement.is_none() && a.call_ref.is_none() && !stub {
                 if matches!(a.from.anchor,Anchor::Block{port,..}if port!=Port::Output)
                     || matches!(
                         a.to.anchor,
@@ -1296,11 +1559,14 @@ pub fn validate_structure(doc: &Document) -> Result<()> {
             }
         }
     }
-    if visited.len() != doc.diagrams.len() {
+    if visited.len() + supplements != doc.diagrams.len() {
         return Err(fail("Unreachable diagram"));
     }
     let used = |f: &str| doc.features.required.contains(f);
-    if !used("idef0.decomposition") && doc.diagrams.len() > 1 {
+    if supplements > 0 && !used(SUPPLEMENT_FEATURE) {
+        return Err(fail("Supplementary diagram feature missing"));
+    }
+    if !used("idef0.decomposition") && visited.len() > 1 {
         return Err(fail("Decomposition feature missing"));
     }
     for d in doc.diagrams.values() {

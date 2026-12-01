@@ -37,26 +37,7 @@ pub fn snap_endpoint(doc: &Document, diagram: Id, endpoint: &mut Endpoint, grid:
     let Some(point) = doc.endpoint(diagram, endpoint) else {
         return;
     };
-    let snapped = grid.snap(point);
-    match &mut endpoint.anchor {
-        Anchor::Block { id, port, t } => {
-            let pos = doc.diagrams[&diagram].blocks[id].pos;
-            *t = match port {
-                Port::Input | Port::Output => (snapped.y - pos.y) / 26.5,
-                _ => (snapped.x - pos.x) / 53.0,
-            }
-            .clamp(0.0, 1.0);
-        }
-        Anchor::Boundary { port, t } => {
-            let (lo, hi) = doc.content();
-            *t = match port {
-                Port::Input | Port::Output => (snapped.y - lo.y) / (hi.y - lo.y),
-                _ => (snapped.x - lo.x) / (hi.x - lo.x),
-            }
-            .clamp(0.0, 1.0);
-        }
-        Anchor::Junction { .. } => {}
-    }
+    slide_endpoint(doc, diagram, endpoint, grid.snap(point));
 }
 
 /// A nearly aligned border endpoint follows the block port, never the reverse.
@@ -126,12 +107,12 @@ pub fn align_ports(doc: &Document, diagram: Id, arrow: &mut Arrow) {
     let Some(target) = doc.endpoint(diagram, &arrow.to) else {
         return;
     };
-    let pos = doc.diagrams[&diagram].blocks[id].pos;
-    let t = (source.y - pos.y) / 26.5;
-    if (source.y - target.y).abs() <= ALIGN_DISTANCE && (0.0..=1.0).contains(&t) {
-        if let Anchor::Block { t: to_t, .. } = &mut arrow.to.anchor {
-            *to_t = t;
-        }
+    let t = doc.diagrams[&diagram].blocks[id].port_fraction(Port::Input, source);
+    if (source.y - target.y).abs() <= ALIGN_DISTANCE
+        && (0.0..=1.0).contains(&t)
+        && let Anchor::Block { t: to_t, .. } = &mut arrow.to.anchor
+    {
+        *to_t = t;
     }
 }
 
@@ -206,12 +187,9 @@ pub fn simplify(path: Vec<Point>, obstacles: &[(Point, Point)]) -> Vec<Point> {
 pub fn slide_endpoint(doc: &Document, diagram: Id, endpoint: &mut Endpoint, point: Point) {
     match &mut endpoint.anchor {
         Anchor::Block { id, port, t } => {
-            let pos = doc.diagrams[&diagram].blocks[id].pos;
-            *t = match port {
-                Port::Input | Port::Output => (point.y - pos.y) / 26.5,
-                _ => (point.x - pos.x) / 53.0,
-            }
-            .clamp(0.0, 1.0);
+            *t = doc.diagrams[&diagram].blocks[id]
+                .port_fraction(*port, point)
+                .clamp(0.0, 1.0);
         }
         Anchor::Boundary { port, t } => {
             let (lo, hi) = doc.content();
@@ -264,6 +242,33 @@ pub fn drag_segment(
     out.bends.pop();
     align_ports(doc, diagram, &mut out);
     out
+}
+
+/// Apply the same geometry to a resize preview and to the saved document.
+pub fn resize_block(doc: &mut Document, diagram: Id, id: Id, size: Point) -> bool {
+    let (_, edge) = doc.content();
+    let Some(block) = doc.diagrams.get(&diagram).and_then(|d| d.blocks.get(&id)) else {
+        return false;
+    };
+    let available = edge - block.pos;
+    let size = Point::new(
+        size.x
+            .clamp(MIN_BLOCK_SIZE.x, available.x.max(MIN_BLOCK_SIZE.x)),
+        size.y
+            .clamp(MIN_BLOCK_SIZE.y, available.y.max(MIN_BLOCK_SIZE.y)),
+    );
+    if block.size != size {
+        let before = doc.clone();
+        doc.diagrams
+            .get_mut(&diagram)
+            .unwrap()
+            .blocks
+            .get_mut(&id)
+            .unwrap()
+            .size = size;
+        normalize_moves(&before, doc, &[id].into_iter().collect());
+    }
+    true
 }
 
 /// Normalize only arrows attached to moved objects. Translating a group keeps

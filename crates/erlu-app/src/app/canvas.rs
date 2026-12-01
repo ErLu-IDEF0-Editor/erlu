@@ -46,6 +46,7 @@ impl ErluApp {
         }
         if (pressed(Modifiers::CTRL, Key::ArrowDown) || pressed(Modifiers::CTRL, Key::PageDown))
             && s.view.selection.len() == 1
+            && s.document.diagrams[&s.view.diagram].supplement.is_none()
         {
             let id = *s.view.selection.first().unwrap();
             if s.document.block(id).is_some() {
@@ -62,7 +63,12 @@ impl ErluApp {
             ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         ui_target("canvas", &response, None);
         let rect = response.rect;
-        let page = s.document.page();
+        let diag = &s.document.diagrams[&s.view.diagram];
+        let tree = diag
+            .supplement
+            .as_ref()
+            .filter(|s| s.kind == SupplementKind::NodeTree);
+        let page = render::scene_size(&s.document, s.view.diagram);
         let base = ((rect.width() - 40.) / page.x as f32)
             .min((rect.height() - 40.) / page.y as f32)
             .max(0.1);
@@ -85,13 +91,41 @@ impl ErluApp {
             .or_else(|| ui.input(|i| i.pointer.interact_pos()));
         let point = pointer.map(from_screen);
         self.cursor = point;
+        if self.canvas_diagram != s.view.diagram {
+            self.canvas_diagram = s.view.diagram;
+            self.drag = None;
+            self.box_rect = None;
+            self.pending_call = None;
+        } else if s.revision != self.drag_revision {
+            self.drag = None;
+            self.box_rect = None;
+        }
+        let resize_block = s.view.selection.first().and_then(|id| {
+            (s.view.selection.len() == 1)
+                .then(|| diag.blocks.get(id))
+                .flatten()
+        });
+        let resize_hit = resize_block.filter(|b| {
+            response.hovered()
+                && pointer.is_some_and(|p| {
+                    Rect::from_center_size(to_screen(b.corner()), Vec2::splat(16.)).contains(p)
+                })
+        });
         let mut preview = s.document.clone();
+        if let (Some(Drag::Resize { id, start, corner }), Some(p)) = (&self.drag, point)
+            && let Some(block) = diag.blocks.get(id)
+            && p.distance(*start) > 0.1
+        {
+            let size = resize_size(block.pos, *corner, p - *start, s.view.grid);
+            routing::resize_block(&mut preview, s.view.diagram, *id, size);
+        }
         if let (Some(Drag::Move { start, positions }), Some(p)) = (&self.drag, point) {
             let delta = drag_delta(positions, p - *start, s.view.grid);
+            let bounds = preview.content();
             for (id, old) in positions {
                 if let Some(d) = preview.diagram_of(*id) {
                     if let Some(b) = preview.diagrams.get_mut(&d).unwrap().blocks.get_mut(id) {
-                        b.pos = *old + delta;
+                        b.pos = clamp_block_position(bounds, *old + delta, b.size);
                     } else if let Some(j) =
                         preview.diagrams.get_mut(&d).unwrap().junctions.get_mut(id)
                     {
@@ -242,7 +276,7 @@ impl ErluApp {
                 }
             }
 
-            if primitive_index == 0 && s.view.grid.enabled {
+            if primitive_index == 0 && s.view.grid.enabled && tree.is_none() {
                 let (lo, hi) = s.document.content();
                 let spacing = s.view.grid.spacing;
                 if spacing.is_finite() && spacing >= 1.0 {
@@ -264,16 +298,98 @@ impl ErluApp {
                 }
             }
         }
-        let diag = &s.document.diagrams[&s.view.diagram];
+        if let Some(tree) = tree {
+            let (_, nodes) = render::node_tree_layout(&s.document, tree.source);
+            for node in nodes {
+                let rect = Rect::from_two_pos(to_screen(node.min), to_screen(node.max()));
+                if !rect.intersects(response.rect) {
+                    continue;
+                }
+                let item = ui.interact(rect, response.id.with(node.block.id), egui::Sense::click());
+                let label = format!("{} · {}", node.block.number, node.block.title);
+                ui_target(&format!("tree.node.{}", node.block.id), &item, Some(&label));
+                if item.hovered() || item.has_focus() {
+                    painter.rect_stroke(
+                        rect,
+                        0.,
+                        ui.visuals().selection.stroke,
+                        egui::StrokeKind::Outside,
+                    );
+                }
+                if item
+                    .on_hover_text(localization::display_text(&label))
+                    .clicked()
+                {
+                    self.execute(Command::Navigate {
+                        diagram: node.diagram,
+                    });
+                    self.select(vec![node.block.id]);
+                }
+            }
+            let input = ui.input(|i| i.clone());
+            if response.dragged_by(PointerButton::Middle) || response.hovered() {
+                let delta = if response.dragged_by(PointerButton::Middle) {
+                    input.pointer.delta()
+                } else {
+                    input.smooth_scroll_delta
+                };
+                let zoom = input.zoom_delta();
+                if input.modifiers.command || (zoom - 1.).abs() > 1e-5 {
+                    let factor = if input.modifiers.command {
+                        (delta.y as f64 * 0.003).exp()
+                    } else {
+                        zoom as f64
+                    };
+                    self.execute(Command::ViewSet {
+                        zoom: Some((s.view.zoom * factor).clamp(0.05, 40.)),
+                        center: None,
+                        theme: None,
+                    });
+                } else if delta != Vec2::ZERO {
+                    self.execute(Command::ViewSet {
+                        zoom: None,
+                        center: Some(
+                            s.view.center
+                                - Point::new(
+                                    delta.x as f64 / scale as f64,
+                                    delta.y as f64 / scale as f64,
+                                ),
+                        ),
+                        theme: None,
+                    });
+                }
+            }
+            return;
+        }
         for id in &s.view.selection {
             if let Some(b) = preview.diagrams[&s.view.diagram].blocks.get(id) {
+                let accent = Color32::from_rgb(60, 140, 240);
                 painter.rect_stroke(
-                    Rect::from_two_pos(to_screen(b.pos), to_screen(b.pos + Point::new(53., 26.5)))
-                        .expand(2.),
+                    Rect::from_two_pos(to_screen(b.pos), to_screen(b.corner())).expand(2.),
                     0.,
-                    Stroke::new(1.5, Color32::from_rgb(60, 140, 240)),
+                    Stroke::new(1.5, accent),
                     egui::StrokeKind::Outside,
                 );
+                if resize_block.is_some() {
+                    let handle = Rect::from_center_size(to_screen(b.corner()), Vec2::splat(8.));
+                    let active =
+                        resize_hit.is_some() || matches!(self.drag, Some(Drag::Resize { .. }));
+                    painter.rect_filled(
+                        handle,
+                        1.,
+                        if active {
+                            accent
+                        } else {
+                            ui.visuals().panel_fill
+                        },
+                    );
+                    painter.rect_stroke(
+                        handle,
+                        1.,
+                        Stroke::new(1.5, accent),
+                        egui::StrokeKind::Inside,
+                    );
+                }
             }
             if let Some(a) = preview.diagrams[&s.view.diagram].arrows.get(id) {
                 let path = render::route(&preview, s.view.diagram, a);
@@ -282,7 +398,7 @@ impl ErluApp {
                     Stroke::new(1.5, Color32::from_rgb(70, 150, 240)),
                 ));
                 for ep in [&a.from, &a.to] {
-                    if let Some(p) = s.document.endpoint(s.view.diagram, ep) {
+                    if let Some(p) = preview.endpoint(s.view.diagram, ep) {
                         painter.circle_stroke(
                             to_screen(p),
                             4.,
@@ -357,6 +473,11 @@ impl ErluApp {
         if !response.hovered() && self.drag.is_none() {
             return;
         }
+        if (self.drag.is_none() && resize_hit.is_some())
+            || matches!(self.drag, Some(Drag::Resize { .. }))
+        {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe);
+        }
         let input = ui.input(|i| i.clone());
         let Some(p) = point else { return };
         let hit = hit_object(s, p, 7. / scale as f64);
@@ -387,20 +508,27 @@ impl ErluApp {
                 if inside(p, lo, hi) {
                     self.execute(Command::BlockCreate {
                         diagram: None,
-                        pos: s.view.grid.snap(p - Point::new(26.5, 13.25)),
+                        pos: s.view.grid.snap(
+                            p - Point::new(DEFAULT_BLOCK_SIZE.x / 2., DEFAULT_BLOCK_SIZE.y / 2.),
+                        ),
                         title: String::new(),
                     });
                 }
             }
         }
         if response.clicked_by(PointerButton::Middle) {
-            if let Some(id) = hit.filter(|id| diag.blocks.contains_key(id)) {
+            if let Some(id) =
+                hit.filter(|id| diag.supplement.is_none() && diag.blocks.contains_key(id))
+            {
                 self.execute(Command::Decompose { block: id });
             } else {
                 self.execute(Command::NavigateUp {});
             }
         }
-        if response.double_clicked_by(PointerButton::Primary) {
+        if response.double_clicked_by(PointerButton::Primary)
+            && resize_hit.is_none()
+            && !matches!(self.drag, Some(Drag::Resize { .. }))
+        {
             if let Some(id) = hit {
                 if let Some(b) = diag.blocks.get(&id) {
                     self.dialogs.block = Some(b.clone());
@@ -412,10 +540,17 @@ impl ErluApp {
             } else {
                 let (lo, hi) = s.document.content();
                 if !inside(p, lo, hi) {
-                    self.dialogs.metadata = Some(s.document.meta.clone());
-                    self.dialogs.state = s.document.diagrams[&s.view.diagram].state;
-                    self.dialogs.new_metadata = false;
-                    self.dialogs.tab = 3;
+                    if let Some(supplement) = &diag.supplement {
+                        self.dialogs.supplement = Some(SupplementForm {
+                            diagram: diag.id,
+                            supplement: supplement.clone(),
+                        });
+                    } else {
+                        self.dialogs.metadata = Some(s.document.meta.clone());
+                        self.dialogs.state = diag.state;
+                        self.dialogs.new_metadata = false;
+                        self.dialogs.tab = 3;
+                    }
                 }
             }
         }
@@ -424,6 +559,14 @@ impl ErluApp {
             && !response.double_clicked()
         {
             self.drag_revision = s.revision;
+            if let Some(block) = resize_hit {
+                self.drag = Some(Drag::Resize {
+                    id: block.id,
+                    start: p,
+                    corner: block.corner(),
+                });
+                return;
+            }
             if let Some((block, reference)) = self.pending_call
                 && let Some(Endpoint {
                     anchor:
@@ -573,15 +716,27 @@ impl ErluApp {
             }
         }
         if response.drag_started_by(PointerButton::Middle) && mods.shift {
+            self.drag_revision = s.revision;
             self.drag = Some(Drag::Pan {
                 start: p,
                 center: s.view.center,
             });
         }
-        if input.pointer.any_released()
-            && let Some(drag) = self.drag.take()
+        if (if matches!(self.drag, Some(Drag::Resize { .. })) {
+            input.pointer.button_released(PointerButton::Primary)
+        } else {
+            input.pointer.any_released()
+        }) && let Some(drag) = self.drag.take()
         {
             let command = match drag {
+                Drag::Resize { id, start, corner } => diag
+                    .blocks
+                    .get(&id)
+                    .filter(|_| p.distance(start) > 0.1)
+                    .map(|block| Command::BlockResize {
+                        id,
+                        size: resize_size(block.pos, corner, p - start, s.view.grid),
+                    }),
                 Drag::Move { start, positions } => {
                     let delta = drag_delta(&positions, p - start, s.view.grid);
                     if delta.distance(Point::default()) < 0.1 {
@@ -711,7 +866,9 @@ impl ErluApp {
                     let ids = diag
                         .blocks
                         .values()
-                        .filter(|b| inside(b.pos + Point::new(26.5, 13.25), lo, hi))
+                        .filter(|b| {
+                            inside(b.pos + Point::new(b.size.x / 2., b.size.y / 2.), lo, hi)
+                        })
                         .map(|b| b.id)
                         .chain(
                             diag.junctions
@@ -757,7 +914,9 @@ impl ErluApp {
                 self.pinch_scale *= zoom;
             }
             if pinch_event && !self.pinch_handled && self.pinch_scale > 1.15 {
-                if let Some(id) = hit.filter(|id| diag.blocks.contains_key(id)) {
+                if let Some(id) =
+                    hit.filter(|id| diag.supplement.is_none() && diag.blocks.contains_key(id))
+                {
                     self.execute(Command::Decompose { block: id });
                     self.pinch_handled = true;
                 }
@@ -790,6 +949,14 @@ impl ErluApp {
             }
         }
     }
+}
+
+fn resize_size(pos: Point, corner: Point, delta: Point, grid: routing::Grid) -> Point {
+    let target = grid.snap(corner + delta);
+    Point::new(
+        (target.x - pos.x).max(MIN_BLOCK_SIZE.x),
+        (target.y - pos.y).max(MIN_BLOCK_SIZE.y),
+    )
 }
 
 fn drag_delta(positions: &BTreeMap<Id, Point>, delta: Point, grid: routing::Grid) -> Point {

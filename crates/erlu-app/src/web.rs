@@ -1,4 +1,5 @@
 use crate::app::{ErluApp, SharedEngine};
+use eframe::egui;
 use erlu_core::*;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -24,6 +25,8 @@ extern "C" {
     fn on_state(json: &str);
     #[wasm_bindgen(js_namespace=erluRuntime,js_name=setDirty)]
     fn set_dirty(dirty: bool);
+    #[wasm_bindgen(js_namespace=erluRuntime,js_name=_mouseClickDuration)]
+    fn mouse_click_duration() -> Option<f64>;
     #[wasm_bindgen(js_namespace=erluRuntime,js_name=_beginUiFrame)]
     fn begin_ui_frame();
     #[wasm_bindgen(js_namespace=erluRuntime,js_name=_recordUiTarget)]
@@ -32,8 +35,34 @@ extern "C" {
 #[derive(Default)]
 pub struct WebEvents {
     last_state: String,
+    click_duration_limit: Option<f64>,
 }
 impl WebEvents {
+    pub fn adjust_mouse_click_duration(&mut self, ctx: &egui::Context) {
+        let duration = mouse_click_duration();
+        self.restore_click_duration(ctx);
+        if let Some(duration) = duration {
+            ctx.options_mut(|options| {
+                let limit = &mut options.input_options.max_click_duration;
+                // egui measures the time between passes. Keep its click candidate
+                // alive until pointerup, then classify the hold using DOM timestamps.
+                // egui still handles hit testing, movement and drag distances.
+                self.click_duration_limit = Some(*limit);
+                *limit = if duration <= *limit {
+                    f64::INFINITY
+                } else {
+                    f64::NEG_INFINITY
+                };
+            });
+        }
+    }
+
+    pub fn restore_click_duration(&mut self, ctx: &egui::Context) {
+        if let Some(limit) = self.click_duration_limit.take() {
+            ctx.options_mut(|options| options.input_options.max_click_duration = limit);
+        }
+    }
+
     pub fn revoke(&self) {
         configure_ai(false, "");
     }

@@ -59,9 +59,10 @@ and opening an action form at desktop and narrow viewport widths.
 
 `FIREFOX_PATH` can select a Nix-compatible Firefox executable. Startup regression tests cover failed WASM downloads, all 15 language-menu entries, continued frame rendering, and online navigation with a stale editor in the offline cache.
 
-GUI clicks use Playwright’s default, undelayed `mouse.click`: it queues the press
-and release together. Waiting for an egui frame between these events can turn a
-short click into a hold exceeding egui’s 0.8-second click limit when shader/font
-rendering stalls. A regression scenario stalls one rendered frame for 1.1 seconds
-and verifies that the real grid checkbox still toggles without editing the model.
-Assertions wait for committed application state after the gesture.
+GUI clicks use Playwright’s undelayed `mouse.click`. A browser can deliver
+`pointerup` after a slow frame even when its timestamp is close to
+`pointerdown`. The WASM adapter uses those timestamps for egui’s mouse-click
+duration limit. The routing tests exercise the grid checkbox with real mouse
+input and with a controlled 1.1-second frame. They check that a delayed short
+release toggles the grid, a hold across the frame leaves it off, and both
+preserve the document and its revision.

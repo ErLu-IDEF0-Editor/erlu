@@ -1,6 +1,8 @@
 mod canvas;
 mod dialogs;
 mod menus;
+#[cfg(target_os = "linux")]
+mod system_theme;
 
 use eframe::egui::{self, Color32, Key, PointerButton, Pos2, Rect, Stroke, Vec2};
 use erlu_core::{
@@ -30,6 +32,11 @@ fn ui_target(id: &str, response: &egui::Response, value: Option<&str>) {
 }
 #[derive(Clone)]
 enum Drag {
+    Resize {
+        id: Id,
+        start: Point,
+        corner: Point,
+    },
     Move {
         start: Point,
         positions: BTreeMap<Id, Point>,
@@ -83,6 +90,10 @@ struct PluginForm {
     spec: ActionSpec,
     arguments: Value,
 }
+struct SupplementForm {
+    diagram: Id,
+    supplement: Supplement,
+}
 #[derive(Default)]
 struct Dialogs {
     plugin: Option<PluginForm>,
@@ -97,6 +108,8 @@ struct Dialogs {
     report_export: Option<(String, String)>,
     report_confirm: Option<PluginConfirmation>,
     tree: bool,
+    supplement: Option<SupplementForm>,
+    delete_supplement: Option<Id>,
     export: bool,
     all: bool,
     numbers: bool,
@@ -114,6 +127,7 @@ pub struct ErluApp {
     pending: Option<Pending>,
     drag: Option<Drag>,
     drag_revision: u64,
+    canvas_diagram: Id,
     cursor: Option<Point>,
     box_rect: Option<(Point, Point)>,
     file_name: String,
@@ -130,6 +144,8 @@ pub struct ErluApp {
     pub plugins: Arc<Mutex<erlu_plugins::PluginHost>>,
     #[cfg(target_arch = "wasm32")]
     pub web_events: crate::web::WebEvents,
+    #[cfg(target_os = "linux")]
+    system_theme: system_theme::SystemTheme,
     last_revision: u64,
     last_dirty: bool,
     has_document: bool,
@@ -149,6 +165,10 @@ impl ErluApp {
             .entry(egui::FontFamily::Proportional)
             .or_default()
             .insert(0, "erlu".into());
+        fonts.font_data.insert(
+            "hangul".into(),
+            egui::FontData::from_static(render::HANGUL_FONT).into(),
+        );
         fonts.font_data.insert(
             "cjk".into(),
             egui::FontData::from_static(render::CJK_FONT).into(),
@@ -203,6 +223,7 @@ impl ErluApp {
             pending: None,
             drag: None,
             drag_revision: 0,
+            canvas_diagram: 0,
             cursor: None,
             box_rect: None,
             file_name: String::new(),
@@ -219,6 +240,8 @@ impl ErluApp {
             plugins: Arc::new(Mutex::new(erlu_plugins::PluginHost::default())),
             #[cfg(target_arch = "wasm32")]
             web_events: crate::web::WebEvents::default(),
+            #[cfg(target_os = "linux")]
+            system_theme: system_theme::SystemTheme::watch(cc.egui_ctx.clone()),
             last_revision: 0,
             last_dirty: false,
             has_document: !startup,
@@ -461,6 +484,34 @@ impl ErluApp {
     }
 }
 impl eframe::App for ErluApp {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        #[cfg(target_arch = "wasm32")]
+        self.web_events.adjust_mouse_click_duration(ctx);
+
+        #[cfg(target_os = "linux")]
+        {
+            raw_input.system_theme = raw_input.system_theme.or(self.system_theme.current());
+        }
+        let mut state = self.shared.lock().unwrap();
+        let (preference, theme) = match state.view.theme {
+            Theme::Dark => (egui::ThemePreference::Dark, egui::Theme::Dark),
+            Theme::Light => (egui::ThemePreference::Light, egui::Theme::Light),
+            Theme::System => (
+                egui::ThemePreference::System,
+                raw_input
+                    .system_theme
+                    .unwrap_or_else(|| ctx.options(|options| options.fallback_theme)),
+            ),
+        };
+        ctx.set_theme(preference);
+        state.view.resolved_dark = theme == egui::Theme::Dark;
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.web_events.restore_click_duration(ctx);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         #[cfg(target_arch = "wasm32")]
@@ -512,19 +563,10 @@ impl eframe::App for ErluApp {
         }
         #[cfg(target_arch = "wasm32")]
         crate::web::pump(self, &ctx);
-        {
-            let mut state = self.shared.lock().unwrap();
-            state.view.resolved_dark = ui.visuals().dark_mode;
-        }
         let s = self.shared.lock().unwrap().clone();
         self.language = s.view.language.clone();
         if s.revision > 0 {
             self.dialogs.startup = false;
-        }
-        match s.view.theme {
-            Theme::Dark => ctx.set_visuals(egui::Visuals::dark()),
-            Theme::Light => ctx.set_visuals(egui::Visuals::light()),
-            Theme::System => ctx.set_theme(egui::ThemePreference::System),
         }
         if s.revision != self.last_revision || s.dirty() != self.last_dirty {
             self.last_revision = s.revision;
@@ -544,6 +586,8 @@ impl eframe::App for ErluApp {
             self.dialogs.call = false;
             self.dialogs.swap = false;
             self.dialogs.tree = false;
+            self.dialogs.supplement = None;
+            self.dialogs.delete_supplement = None;
             self.dialogs.startup = false;
             #[cfg(not(target_arch = "wasm32"))]
             if !self.has_document {
@@ -573,7 +617,12 @@ impl eframe::App for ErluApp {
         });
         egui::Panel::bottom("status").show(ui, |ui| {
             ui.horizontal(|ui| {
-                if s.view.diagram != s.document.root && ui.button("↑").clicked() {
+                let supplement = s.document.diagrams[&s.view.diagram].supplement.as_ref();
+                if supplement.is_some() {
+                    if ui.button(self.ui_text("Open source diagram")).clicked() {
+                        self.execute(Command::NavigateUp {});
+                    }
+                } else if s.view.diagram != s.document.root && ui.button("↑").clicked() {
                     self.execute(Command::NavigateUp {});
                 }
                 ui.label(format!(
@@ -582,11 +631,11 @@ impl eframe::App for ErluApp {
                     s.document.title(s.view.diagram)
                 ));
                 ui.separator();
-                if self.status.is_empty() {
+                if self.status.is_empty() && supplement.is_none() {
                     ui.label(self.ui_text(
                         "RMB: add block. LMB on port: arrow. Double-click block: rename. MMB: block — one level down; elsewhere — one level up.",
                     ));
-                } else {
+                } else if !self.status.is_empty() {
                     ui.colored_label(
                         Color32::from_rgb(200, 100, 60),
                         localization::display_text(&self.status),
@@ -636,7 +685,7 @@ fn inside(p: Point, min: Point, max: Point) -> bool {
 fn hit_object(s: &Engine, p: Point, tolerance: f64) -> Option<Id> {
     let d = &s.document.diagrams[&s.view.diagram];
     for b in d.blocks.values().rev() {
-        if inside(p, b.pos, b.pos + Point::new(53., 26.5)) {
+        if inside(p, b.pos, b.corner()) {
             return Some(b.id);
         }
     }
@@ -671,26 +720,19 @@ fn hit_object(s: &Engine, p: Point, tolerance: f64) -> Option<Id> {
 fn hit_endpoint(s: &Engine, p: Point, tolerance: f64) -> Option<Endpoint> {
     let d = &s.document.diagrams[&s.view.diagram];
     for b in d.blocks.values().rev() {
-        let q = p - b.pos;
-        let edges = [
-            (Port::Input, Point::new(0., 0.), Point::new(0., 26.5)),
-            (Port::Output, Point::new(53., 0.), Point::new(53., 26.5)),
-            (Port::Control, Point::new(0., 0.), Point::new(53., 0.)),
-            (Port::Mechanism, Point::new(0., 26.5), Point::new(53., 26.5)),
-        ];
-        if let Some((port, proj, dist)) = edges
-            .into_iter()
-            .map(|(port, a, c)| {
-                let v = render::project(q, a, c);
-                (port, v, v.distance(q))
-            })
-            .min_by(|a, b| a.2.total_cmp(&b.2))
+        if let Some((port, proj, dist)) =
+            [Port::Input, Port::Output, Port::Control, Port::Mechanism]
+                .into_iter()
+                .map(|port| {
+                    let a = b.pos + b.port_offset(port, 0.);
+                    let c = b.pos + b.port_offset(port, 1.);
+                    let v = render::project(p, a, c);
+                    (port, v, v.distance(p))
+                })
+                .min_by(|a, b| a.2.total_cmp(&b.2))
             && dist < tolerance
         {
-            let t = match port {
-                Port::Input | Port::Output => proj.y / 26.5,
-                _ => proj.x / 53.,
-            };
+            let t = b.port_fraction(port, proj);
             return Some(Endpoint::new(Anchor::Block {
                 id: b.id,
                 port,

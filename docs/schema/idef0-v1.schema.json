@@ -239,6 +239,13 @@
           "format": "double",
           "default": null
         },
+        "size": {
+          "$ref": "#/$defs/Point",
+          "default": {
+            "x": 53.0,
+            "y": 26.5
+          }
+        },
         "title": {
           "type": "string"
         }
@@ -303,6 +310,16 @@
         "state": {
           "$ref": "#/$defs/DiagramState",
           "default": "working"
+        },
+        "supplement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Supplement"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": true,
@@ -557,6 +574,37 @@
         "control",
         "output",
         "mechanism"
+      ]
+    },
+    "Supplement": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/SupplementKind"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "source": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "source",
+        "title"
+      ]
+    },
+    "SupplementKind": {
+      "type": "string",
+      "enum": [
+        "node_tree",
+        "feo"
       ]
     }
   }

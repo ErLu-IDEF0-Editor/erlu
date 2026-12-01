@@ -234,6 +234,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -519,6 +526,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -779,6 +793,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -1024,6 +1045,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -1285,6 +1313,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -1539,6 +1574,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -1787,6 +1829,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -2032,6 +2081,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -2290,6 +2346,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -2562,6 +2625,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -2597,6 +2667,275 @@
       },
       "required": [
         "id"
+      ],
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
+    "name": "block_resize",
+    "description": "erlu: block resize. Coordinates are in millimetres; IDs are stable within the document.",
+    "input_schema": {
+      "$defs": {
+        "Anchor": {
+          "oneOf": [
+            {
+              "properties": {
+                "id": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "kind": {
+                  "const": "block",
+                  "type": "string"
+                },
+                "port": {
+                  "$ref": "#/$defs/Port"
+                },
+                "t": {
+                  "default": 0.5,
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "port"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "id": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "kind": {
+                  "const": "junction",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "boundary",
+                  "type": "string"
+                },
+                "port": {
+                  "$ref": "#/$defs/Port"
+                },
+                "t": {
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind",
+                "port",
+                "t"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "DiagramState": {
+          "enum": [
+            "working",
+            "draft",
+            "recommended",
+            "publication"
+          ],
+          "type": "string"
+        },
+        "Endpoint": {
+          "properties": {
+            "anchor": {
+              "$ref": "#/$defs/Anchor"
+            },
+            "tunneled": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "anchor"
+          ],
+          "type": "object"
+        },
+        "Metadata": {
+          "additionalProperties": true,
+          "properties": {
+            "author": {
+              "default": "",
+              "type": "string"
+            },
+            "context": {
+              "default": "",
+              "type": "string"
+            },
+            "currency": {
+              "default": "$",
+              "type": "string"
+            },
+            "currency_placement": {
+              "default": "1?",
+              "type": "string"
+            },
+            "date": {
+              "default": "",
+              "type": "string"
+            },
+            "footer_node_override": {
+              "default": "",
+              "type": "string"
+            },
+            "footer_number_override": {
+              "default": "",
+              "type": "string"
+            },
+            "footer_title_override": {
+              "default": "",
+              "type": "string"
+            },
+            "initials": {
+              "default": "",
+              "type": "string"
+            },
+            "model_abbreviation": {
+              "default": "",
+              "type": "string"
+            },
+            "notes": {
+              "default": "",
+              "type": "string"
+            },
+            "number": {
+              "default": "",
+              "type": "string"
+            },
+            "organization": {
+              "default": "",
+              "type": "string"
+            },
+            "page_size": {
+              "default": "A4",
+              "type": "string"
+            },
+            "portrait": {
+              "default": false,
+              "type": "boolean"
+            },
+            "project": {
+              "default": "",
+              "type": "string"
+            },
+            "purpose": {
+              "default": "",
+              "type": "string"
+            },
+            "reader": {
+              "default": "",
+              "type": "string"
+            },
+            "reader_date": {
+              "default": "",
+              "type": "string"
+            },
+            "revision": {
+              "default": "",
+              "type": "string"
+            },
+            "time_unit": {
+              "default": "days",
+              "type": "string"
+            },
+            "title": {
+              "default": "",
+              "type": "string"
+            },
+            "used_at": {
+              "default": "",
+              "type": "string"
+            },
+            "viewpoint": {
+              "default": "",
+              "type": "string"
+            },
+            "with_footer": {
+              "default": true,
+              "type": "boolean"
+            },
+            "with_header": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "Point": {
+          "properties": {
+            "x": {
+              "format": "double",
+              "type": "number"
+            },
+            "y": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "Port": {
+          "enum": [
+            "input",
+            "control",
+            "output",
+            "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
+        "Theme": {
+          "enum": [
+            "light",
+            "dark",
+            "system"
+          ],
+          "type": "string"
+        }
+      },
+      "properties": {
+        "id": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "size": {
+          "$ref": "#/$defs/Point"
+        }
+      },
+      "required": [
+        "id",
+        "size"
       ],
       "type": "object"
     },
@@ -2834,6 +3173,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -3099,6 +3445,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -3357,6 +3710,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -3621,6 +3981,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -3894,6 +4261,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -4206,6 +4580,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -4478,6 +4859,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -4737,6 +5125,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -5000,6 +5395,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -5272,6 +5674,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -5539,6 +5948,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -5564,6 +5980,821 @@
       },
       "required": [
         "state"
+      ],
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
+    "name": "supplement_create",
+    "description": "erlu: supplement create. Coordinates are in millimetres; IDs are stable within the document.",
+    "input_schema": {
+      "$defs": {
+        "Anchor": {
+          "oneOf": [
+            {
+              "properties": {
+                "id": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "kind": {
+                  "const": "block",
+                  "type": "string"
+                },
+                "port": {
+                  "$ref": "#/$defs/Port"
+                },
+                "t": {
+                  "default": 0.5,
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "port"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "id": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "kind": {
+                  "const": "junction",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "boundary",
+                  "type": "string"
+                },
+                "port": {
+                  "$ref": "#/$defs/Port"
+                },
+                "t": {
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind",
+                "port",
+                "t"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "DiagramState": {
+          "enum": [
+            "working",
+            "draft",
+            "recommended",
+            "publication"
+          ],
+          "type": "string"
+        },
+        "Endpoint": {
+          "properties": {
+            "anchor": {
+              "$ref": "#/$defs/Anchor"
+            },
+            "tunneled": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "anchor"
+          ],
+          "type": "object"
+        },
+        "Metadata": {
+          "additionalProperties": true,
+          "properties": {
+            "author": {
+              "default": "",
+              "type": "string"
+            },
+            "context": {
+              "default": "",
+              "type": "string"
+            },
+            "currency": {
+              "default": "$",
+              "type": "string"
+            },
+            "currency_placement": {
+              "default": "1?",
+              "type": "string"
+            },
+            "date": {
+              "default": "",
+              "type": "string"
+            },
+            "footer_node_override": {
+              "default": "",
+              "type": "string"
+            },
+            "footer_number_override": {
+              "default": "",
+              "type": "string"
+            },
+            "footer_title_override": {
+              "default": "",
+              "type": "string"
+            },
+            "initials": {
+              "default": "",
+              "type": "string"
+            },
+            "model_abbreviation": {
+              "default": "",
+              "type": "string"
+            },
+            "notes": {
+              "default": "",
+              "type": "string"
+            },
+            "number": {
+              "default": "",
+              "type": "string"
+            },
+            "organization": {
+              "default": "",
+              "type": "string"
+            },
+            "page_size": {
+              "default": "A4",
+              "type": "string"
+            },
+            "portrait": {
+              "default": false,
+              "type": "boolean"
+            },
+            "project": {
+              "default": "",
+              "type": "string"
+            },
+            "purpose": {
+              "default": "",
+              "type": "string"
+            },
+            "reader": {
+              "default": "",
+              "type": "string"
+            },
+            "reader_date": {
+              "default": "",
+              "type": "string"
+            },
+            "revision": {
+              "default": "",
+              "type": "string"
+            },
+            "time_unit": {
+              "default": "days",
+              "type": "string"
+            },
+            "title": {
+              "default": "",
+              "type": "string"
+            },
+            "used_at": {
+              "default": "",
+              "type": "string"
+            },
+            "viewpoint": {
+              "default": "",
+              "type": "string"
+            },
+            "with_footer": {
+              "default": true,
+              "type": "boolean"
+            },
+            "with_header": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "Point": {
+          "properties": {
+            "x": {
+              "format": "double",
+              "type": "number"
+            },
+            "y": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "Port": {
+          "enum": [
+            "input",
+            "control",
+            "output",
+            "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
+        "Theme": {
+          "enum": [
+            "light",
+            "dark",
+            "system"
+          ],
+          "type": "string"
+        }
+      },
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/SupplementKind"
+        },
+        "source": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "kind",
+        "title"
+      ],
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
+    "name": "supplement_update",
+    "description": "erlu: supplement update. Coordinates are in millimetres; IDs are stable within the document.",
+    "input_schema": {
+      "$defs": {
+        "Anchor": {
+          "oneOf": [
+            {
+              "properties": {
+                "id": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "kind": {
+                  "const": "block",
+                  "type": "string"
+                },
+                "port": {
+                  "$ref": "#/$defs/Port"
+                },
+                "t": {
+                  "default": 0.5,
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "port"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "id": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "kind": {
+                  "const": "junction",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "boundary",
+                  "type": "string"
+                },
+                "port": {
+                  "$ref": "#/$defs/Port"
+                },
+                "t": {
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind",
+                "port",
+                "t"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "DiagramState": {
+          "enum": [
+            "working",
+            "draft",
+            "recommended",
+            "publication"
+          ],
+          "type": "string"
+        },
+        "Endpoint": {
+          "properties": {
+            "anchor": {
+              "$ref": "#/$defs/Anchor"
+            },
+            "tunneled": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "anchor"
+          ],
+          "type": "object"
+        },
+        "Metadata": {
+          "additionalProperties": true,
+          "properties": {
+            "author": {
+              "default": "",
+              "type": "string"
+            },
+            "context": {
+              "default": "",
+              "type": "string"
+            },
+            "currency": {
+              "default": "$",
+              "type": "string"
+            },
+            "currency_placement": {
+              "default": "1?",
+              "type": "string"
+            },
+            "date": {
+              "default": "",
+              "type": "string"
+            },
+            "footer_node_override": {
+              "default": "",
+              "type": "string"
+            },
+            "footer_number_override": {
+              "default": "",
+              "type": "string"
+            },
+            "footer_title_override": {
+              "default": "",
+              "type": "string"
+            },
+            "initials": {
+              "default": "",
+              "type": "string"
+            },
+            "model_abbreviation": {
+              "default": "",
+              "type": "string"
+            },
+            "notes": {
+              "default": "",
+              "type": "string"
+            },
+            "number": {
+              "default": "",
+              "type": "string"
+            },
+            "organization": {
+              "default": "",
+              "type": "string"
+            },
+            "page_size": {
+              "default": "A4",
+              "type": "string"
+            },
+            "portrait": {
+              "default": false,
+              "type": "boolean"
+            },
+            "project": {
+              "default": "",
+              "type": "string"
+            },
+            "purpose": {
+              "default": "",
+              "type": "string"
+            },
+            "reader": {
+              "default": "",
+              "type": "string"
+            },
+            "reader_date": {
+              "default": "",
+              "type": "string"
+            },
+            "revision": {
+              "default": "",
+              "type": "string"
+            },
+            "time_unit": {
+              "default": "days",
+              "type": "string"
+            },
+            "title": {
+              "default": "",
+              "type": "string"
+            },
+            "used_at": {
+              "default": "",
+              "type": "string"
+            },
+            "viewpoint": {
+              "default": "",
+              "type": "string"
+            },
+            "with_footer": {
+              "default": true,
+              "type": "boolean"
+            },
+            "with_header": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "Point": {
+          "properties": {
+            "x": {
+              "format": "double",
+              "type": "number"
+            },
+            "y": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "Port": {
+          "enum": [
+            "input",
+            "control",
+            "output",
+            "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
+        "Theme": {
+          "enum": [
+            "light",
+            "dark",
+            "system"
+          ],
+          "type": "string"
+        }
+      },
+      "properties": {
+        "diagram": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "diagram"
+      ],
+      "type": "object"
+    },
+    "read_only": false
+  },
+  {
+    "name": "supplement_delete",
+    "description": "erlu: supplement delete. Coordinates are in millimetres; IDs are stable within the document.",
+    "input_schema": {
+      "$defs": {
+        "Anchor": {
+          "oneOf": [
+            {
+              "properties": {
+                "id": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "kind": {
+                  "const": "block",
+                  "type": "string"
+                },
+                "port": {
+                  "$ref": "#/$defs/Port"
+                },
+                "t": {
+                  "default": 0.5,
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "port"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "id": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "kind": {
+                  "const": "junction",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "kind": {
+                  "const": "boundary",
+                  "type": "string"
+                },
+                "port": {
+                  "$ref": "#/$defs/Port"
+                },
+                "t": {
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind",
+                "port",
+                "t"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "DiagramState": {
+          "enum": [
+            "working",
+            "draft",
+            "recommended",
+            "publication"
+          ],
+          "type": "string"
+        },
+        "Endpoint": {
+          "properties": {
+            "anchor": {
+              "$ref": "#/$defs/Anchor"
+            },
+            "tunneled": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "anchor"
+          ],
+          "type": "object"
+        },
+        "Metadata": {
+          "additionalProperties": true,
+          "properties": {
+            "author": {
+              "default": "",
+              "type": "string"
+            },
+            "context": {
+              "default": "",
+              "type": "string"
+            },
+            "currency": {
+              "default": "$",
+              "type": "string"
+            },
+            "currency_placement": {
+              "default": "1?",
+              "type": "string"
+            },
+            "date": {
+              "default": "",
+              "type": "string"
+            },
+            "footer_node_override": {
+              "default": "",
+              "type": "string"
+            },
+            "footer_number_override": {
+              "default": "",
+              "type": "string"
+            },
+            "footer_title_override": {
+              "default": "",
+              "type": "string"
+            },
+            "initials": {
+              "default": "",
+              "type": "string"
+            },
+            "model_abbreviation": {
+              "default": "",
+              "type": "string"
+            },
+            "notes": {
+              "default": "",
+              "type": "string"
+            },
+            "number": {
+              "default": "",
+              "type": "string"
+            },
+            "organization": {
+              "default": "",
+              "type": "string"
+            },
+            "page_size": {
+              "default": "A4",
+              "type": "string"
+            },
+            "portrait": {
+              "default": false,
+              "type": "boolean"
+            },
+            "project": {
+              "default": "",
+              "type": "string"
+            },
+            "purpose": {
+              "default": "",
+              "type": "string"
+            },
+            "reader": {
+              "default": "",
+              "type": "string"
+            },
+            "reader_date": {
+              "default": "",
+              "type": "string"
+            },
+            "revision": {
+              "default": "",
+              "type": "string"
+            },
+            "time_unit": {
+              "default": "days",
+              "type": "string"
+            },
+            "title": {
+              "default": "",
+              "type": "string"
+            },
+            "used_at": {
+              "default": "",
+              "type": "string"
+            },
+            "viewpoint": {
+              "default": "",
+              "type": "string"
+            },
+            "with_footer": {
+              "default": true,
+              "type": "boolean"
+            },
+            "with_header": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "Point": {
+          "properties": {
+            "x": {
+              "format": "double",
+              "type": "number"
+            },
+            "y": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "Port": {
+          "enum": [
+            "input",
+            "control",
+            "output",
+            "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
+        "Theme": {
+          "enum": [
+            "light",
+            "dark",
+            "system"
+          ],
+          "type": "string"
+        }
+      },
+      "properties": {
+        "diagram": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "diagram"
       ],
       "type": "object"
     },
@@ -5801,6 +7032,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -6062,6 +7300,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -6320,6 +7565,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -6565,6 +7817,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -6826,6 +8085,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -7106,6 +8372,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -7369,6 +8642,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -7614,6 +8894,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -7873,6 +9160,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -8118,6 +9412,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -8369,6 +9670,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -8614,6 +9922,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -8865,6 +10180,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -9110,6 +10432,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -9376,6 +10705,13 @@
           ],
           "type": "string"
         },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
+          ],
+          "type": "string"
+        },
         "Theme": {
           "enum": [
             "light",
@@ -9635,6 +10971,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },
@@ -9899,6 +11242,13 @@
             "control",
             "output",
             "mechanism"
+          ],
+          "type": "string"
+        },
+        "SupplementKind": {
+          "enum": [
+            "node_tree",
+            "feo"
           ],
           "type": "string"
         },

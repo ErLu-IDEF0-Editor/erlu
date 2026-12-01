@@ -15,7 +15,7 @@ Il s'adresse aux analystes, ingénieurs et architectes qui utilisent IDEF0 pour 
 - **Validation :** diagnostics de structure, connexions, numérotation et règles sémantiques IDEF0.
 - **Analyse des coûts :** coûts des fonctions et calcul par décomposition.
 - **Export :** PDF, SVG et Markdown.
-- **Présentation :** thèmes clair et sombre, couleurs des objets, interface en anglais, russe, français, espagnol, arabe et chinois simplifié.
+- **Présentation :** thèmes clair et sombre, couleurs des objets, interface disponible en [15 langues](docs/localization.md).
 - **Automatisation :** MCP sur ordinateur et connecteur d'agent externe dans le navigateur.
 
 Les contrôles intégrés aident à détecter les erreurs ; ils ne constituent pas une certification complète de conformité. Voir la [portée de la validation](docs/validation.md).

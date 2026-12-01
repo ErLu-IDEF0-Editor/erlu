@@ -108,55 +108,45 @@ fn redundant_uturns_and_small_steps_are_removed_but_obstacle_detours_remain() {
 #[test]
 fn nearby_border_connections_snap_exactly_in_both_directions_on_every_side() {
     for port in [Port::Input, Port::Output, Port::Control, Port::Mechanism] {
-        for reverse in [matches!(port, Port::Output)] {
-            let mut e = Engine::default();
-            e.call(
-                "objects_move",
-                json!({"positions":{"2":{"x":-40.0,"y":-20.0}}}),
-                None,
-            )
+        let reverse = matches!(port, Port::Output);
+        let mut e = Engine::default();
+        e.call(
+            "objects_move",
+            json!({"positions":{"2":{"x":-40.0,"y":-20.0}}}),
+            None,
+        )
+        .unwrap();
+        let block = Endpoint::new(Anchor::Block {
+            id: 2,
+            port,
+            t: 0.5,
+        });
+        let p = e.document.endpoint(1, &block).unwrap();
+        let (lo, hi) = e.document.content();
+        let t = match port {
+            Port::Input | Port::Output => (p.y + 1.0 - lo.y) / (hi.y - lo.y),
+            _ => (p.x + 1.0 - lo.x) / (hi.x - lo.x),
+        };
+        let border = Endpoint::new(Anchor::Boundary { port, t });
+        let (from, to) = if reverse {
+            (block, border)
+        } else {
+            (border, block)
+        };
+        let id = e
+            .call("arrow_create", json!({"from":from,"to":to}), None)
+            .unwrap()
+            .result["id"]
+            .as_u64()
             .unwrap();
-            let block = Endpoint::new(Anchor::Block {
-                id: 2,
-                port,
-                t: 0.5,
-            });
-            let p = e.document.endpoint(1, &block).unwrap();
-            let (lo, hi) = e.document.content();
-            let t = match port {
-                Port::Input | Port::Output => (p.y + 1.0 - lo.y) / (hi.y - lo.y),
-                _ => (p.x + 1.0 - lo.x) / (hi.x - lo.x),
-            };
-            let border = Endpoint::new(Anchor::Boundary { port, t });
-            let (from, to) = if reverse {
-                (block, border)
-            } else {
-                (border, block)
-            };
-            let id = e
-                .call("arrow_create", json!({"from":from,"to":to}), None)
-                .unwrap()
-                .result["id"]
-                .as_u64()
-                .unwrap();
-            let arrow = &e.document.diagrams[&1].arrows[&id];
-            let p = e.document.endpoint(1, &arrow.from).unwrap();
-            let q = e.document.endpoint(1, &arrow.to).unwrap();
-            match port {
-                Port::Input | Port::Output => assert!((p.y - q.y).abs() < 1e-7),
-                _ => assert!((p.x - q.x).abs() < 1e-7),
-            }
-            // Correct direction pairs have a single, genuinely straight segment.
-            if matches!(
-                (port, reverse),
-                (Port::Output, true)
-                    | (Port::Input, false)
-                    | (Port::Control, false)
-                    | (Port::Mechanism, false)
-            ) {
-                assert_eq!(route(&e.document, 1, arrow).len(), 2);
-            }
+        let arrow = &e.document.diagrams[&1].arrows[&id];
+        let p = e.document.endpoint(1, &arrow.from).unwrap();
+        let q = e.document.endpoint(1, &arrow.to).unwrap();
+        match port {
+            Port::Input | Port::Output => assert!((p.y - q.y).abs() < 1e-7),
+            _ => assert!((p.x - q.x).abs() < 1e-7),
         }
+        assert_eq!(route(&e.document, 1, arrow).len(), 2);
     }
 }
 

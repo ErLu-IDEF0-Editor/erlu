@@ -109,6 +109,9 @@ fn collect_blocks(doc: &Value) -> Result<Vec<Block>, String> {
         .ok_or("Missing document diagrams")?;
     let mut blocks = Vec::new();
     for (key, diagram) in diagrams {
+        if diagram["supplement"].is_object() {
+            continue;
+        }
         let diagram_id = key.parse::<u64>().map_err(|_| "Invalid diagram ID")?;
         for (key, block) in diagram["blocks"]
             .as_object()

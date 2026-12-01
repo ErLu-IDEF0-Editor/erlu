@@ -13,6 +13,12 @@ data and transactions. `erlu actions` emits the authoritative list and JSON sche
 A transaction takes typed `{action,args}` commands and accepts document edits only.
 Mouse move events and modal-dialog mechanics are represented by their semantic actions.
 
+Use `supplement_create` with a source IDEF0 diagram, `kind` (`node_tree` or
+`feo`), and a title. It returns the new diagram ID. Open it with `navigate`,
+rename it or set FEO notes with `supplement_update`, and remove it with
+`supplement_delete`. The existing `node_tree` action continues to return the
+model hierarchy for navigation.
+
 ## Desktop MCP
 
 Use a process-launching client configuration, for example:
@@ -57,5 +63,5 @@ The bridge is for an external agent in a parent page or extension. A remote agen
 cannot directly address an arbitrary local tab; it needs an extension/embedding
 adapter. Remote MCP hosting and an integrated AI chat are outside this release.
 
-Interface locales: `language_set` accepts `en`, `ru`, `fr`, `es`, `ar`, and `zh`.
+The `language_set` action accepts all [supported interface locales](localization.md).
 This changes view state, not document content. See [localization](localization.md).

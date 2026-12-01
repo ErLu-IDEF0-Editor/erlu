@@ -81,6 +81,8 @@ pub struct Block {
     pub title: String,
     pub number: String,
     pub pos: Point,
+    #[serde(default = "default_block_size")]
+    pub size: Point,
     #[serde(default)]
     pub price: Option<f64>,
     #[serde(default)]
@@ -89,6 +91,36 @@ pub struct Block {
     pub child: Option<Id>,
     #[serde(default, flatten)]
     pub extra: Extra,
+}
+pub const DEFAULT_BLOCK_SIZE: Point = Point::new(53., 26.5);
+pub const MIN_BLOCK_SIZE: Point = Point::new(24., 16.);
+
+fn default_block_size() -> Point {
+    DEFAULT_BLOCK_SIZE
+}
+
+impl Block {
+    pub fn corner(&self) -> Point {
+        self.pos + self.size
+    }
+
+    pub fn port_offset(&self, port: Port, t: f64) -> Point {
+        let Point { x, y } = self.size;
+        match port {
+            Port::Input => Point::new(0., y * t),
+            Port::Output => Point::new(x, y * t),
+            Port::Control => Point::new(x * t, 0.),
+            Port::Mechanism => Point::new(x * t, y),
+        }
+    }
+
+    pub fn port_fraction(&self, port: Port, point: Point) -> f64 {
+        let offset = point - self.pos;
+        match port {
+            Port::Input | Port::Output => offset.y / self.size.y,
+            Port::Control | Port::Mechanism => offset.x / self.size.x,
+        }
+    }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Junction {
@@ -142,6 +174,8 @@ pub struct Diagram {
     pub id: Id,
     pub parent_block: Option<Id>,
     pub notation: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supplement: Option<Supplement>,
     #[serde(default)]
     pub state: DiagramState,
     #[serde(default)]
@@ -159,6 +193,7 @@ impl Diagram {
             id,
             parent_block: parent,
             notation: "idef0".into(),
+            supplement: None,
             state: DiagramState::Working,
             blocks: BTreeMap::new(),
             junctions: BTreeMap::new(),
@@ -167,6 +202,25 @@ impl Diagram {
         }
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SupplementKind {
+    NodeTree,
+    Feo,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Supplement {
+    pub kind: SupplementKind,
+    pub source: Id,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+}
+
+pub const SUPPLEMENT_FEATURE: &str = "idef0.supplements";
+pub const MAX_SUPPLEMENT_TITLE: usize = 120;
+pub const MAX_FEO_NOTES: usize = 2000;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Metadata {
@@ -270,6 +324,7 @@ pub const FEATURES: &[&str] = &[
     "idef0.calls",
     "abc.costs",
     "appearance.colors",
+    SUPPLEMENT_FEATURE,
 ];
 impl Default for Document {
     fn default() -> Self {
@@ -282,7 +337,11 @@ impl Default for Document {
                 extra: Extra::new(),
             },
             features: Features {
-                required: FEATURES.iter().map(|s| s.to_string()).collect(),
+                required: FEATURES
+                    .iter()
+                    .filter(|&&feature| feature != SUPPLEMENT_FEATURE)
+                    .map(|s| s.to_string())
+                    .collect(),
                 optional: BTreeSet::new(),
                 extra: Extra::new(),
             },
@@ -298,6 +357,7 @@ impl Default for Document {
                         title: "Function".into(),
                         number: "A0".into(),
                         pos: Point::new(-26.5, -9.05),
+                        size: DEFAULT_BLOCK_SIZE,
                         price: None,
                         color: None,
                         child: None,
@@ -324,7 +384,10 @@ impl Document {
             .blocks
             .get_mut(&2)
             .unwrap()
-            .pos = Point::new((min.x + max.x - 53.) / 2., (min.y + max.y - 26.5) / 2.);
+            .pos = Point::new(
+            (min.x + max.x - DEFAULT_BLOCK_SIZE.x) / 2.,
+            (min.y + max.y - DEFAULT_BLOCK_SIZE.y) / 2.,
+        );
         doc
     }
     pub fn next_id(&self) -> Id {
@@ -380,6 +443,20 @@ impl Document {
         )
     }
     pub fn node(&self, diagram: Id) -> String {
+        if let Some(supplement) = self
+            .diagrams
+            .get(&diagram)
+            .and_then(|d| d.supplement.as_ref())
+        {
+            let suffix = match supplement.kind {
+                SupplementKind::NodeTree => "T",
+                SupplementKind::Feo => "F",
+            };
+            return format!("{}{suffix}-{diagram}", self.model_node(supplement.source));
+        }
+        self.model_node(diagram)
+    }
+    pub(crate) fn model_node(&self, diagram: Id) -> String {
         self.diagrams
             .get(&diagram)
             .and_then(|d| d.parent_block)
@@ -388,6 +465,13 @@ impl Document {
             .unwrap_or("A-0".into())
     }
     pub fn title(&self, diagram: Id) -> String {
+        if let Some(supplement) = self
+            .diagrams
+            .get(&diagram)
+            .and_then(|d| d.supplement.as_ref())
+        {
+            return supplement.title.clone();
+        }
         self.diagrams
             .get(&diagram)
             .and_then(|d| d.parent_block)
@@ -401,12 +485,7 @@ impl Document {
         Some(match ep.anchor {
             Anchor::Block { id, port, t } => {
                 let b = d.blocks.get(&id)?;
-                match port {
-                    Port::Input => b.pos + Point::new(0., 26.5 * t),
-                    Port::Output => b.pos + Point::new(53., 26.5 * t),
-                    Port::Control => b.pos + Point::new(53. * t, 0.),
-                    Port::Mechanism => b.pos + Point::new(53. * t, 26.5),
-                }
+                b.pos + b.port_offset(port, t)
             }
             Anchor::Junction { id } => d.junctions.get(&id)?.pos,
             Anchor::Boundary { port, t } => match port {

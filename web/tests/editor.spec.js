@@ -25,6 +25,42 @@ test('GUI right-click creates a block and displays the document',async({page})=>
  const after=Object.keys((await call(page,'document_state')).response.result.document.diagrams['1'].blocks).length;
  expect(after).toBe(before+1);await page.screenshot({path:'test-results/editor.png'});
 });
+test('GUI resizes the selected IDEF0 block in one undoable drag',async({page})=>{
+ await ready(page);
+ await call(page,'block_update',{id:2,title:'Process'});
+ const block=async()=>(await call(page,'object_get',{id:2})).response.result.object;
+ const original=await block();
+ await page.waitForFunction(()=>!window.erluRuntime.uiSnapshot().targets['startup.new']);
+ const bounds=await page.locator('#erlu').boundingBox();
+ const canvas=await page.evaluate(()=>window.erluRuntime.uiSnapshot().targets.canvas);
+ const scale=Math.min((canvas.width-40)/297,(canvas.height-40)/210);
+ const at=(x,y)=>({
+  x:bounds.x+canvas.x+canvas.width/2+x*scale,
+  y:bounds.y+canvas.y+canvas.height/2+y*scale,
+ });
+ const {pos,size}=original;
+ const center=at(pos.x+size.x/2,pos.y+size.y/2);
+ const corner=at(pos.x+size.x,pos.y+size.y);
+ await page.mouse.move(center.x,center.y);
+ const frame=await page.evaluate(()=>window.erluRuntime.uiSnapshot().frame);
+ await page.waitForFunction(frame=>window.erluRuntime.uiSnapshot().frame>frame,frame);
+ await page.mouse.click(center.x,center.y);
+ await expect.poll(async()=>(await call(page,'document_state')).response.result.view.selection).toEqual([2]);
+ await page.mouse.move(corner.x,corner.y);
+ await expect.poll(()=>page.locator('#erlu').evaluate(el=>getComputedStyle(el).cursor)).toBe('nwse-resize');
+ await page.mouse.down();
+ await page.mouse.move(corner.x+30*scale,corner.y+15*scale,{steps:12});
+ expect((await block()).size).toEqual(size);
+ await page.mouse.up();
+ await expect.poll(async()=>(await block()).size.x).toBeGreaterThan(size.x+28);
+ const resized=await block();
+ expect(resized.pos).toEqual(pos);
+ expect(resized.size.y).toBeGreaterThan(size.y+13);
+ await call(page,'undo');
+ expect((await block()).size).toEqual(size);
+ await call(page,'redo');
+ expect((await block()).size).toEqual(resized.size);
+});
 test('AI bridge requires opt-in, origin, and supports revocation',async({page})=>{
  await ready(page);
  const disabled=await page.evaluate(()=>new Promise(resolve=>{const c=new MessageChannel();let responded=false;c.port1.onmessage=()=>{responded=true;};window.postMessage({protocol:'erlu.ai.v1',type:'connect'},location.origin,[c.port2]);setTimeout(()=>{c.port1.close();resolve(responded);},250);}));expect(disabled).toBe(false);
@@ -152,11 +188,11 @@ test('Semantic Dictionary previews inherited label changes and imports portable 
  expect(Object.values(restored.concepts)[0].term).toBe('Заявка клиента');
 });
 
-test('six interface languages preserve document data and localize browser recovery',async({page})=>{
+test('all interface languages preserve document data and localize browser recovery',async({page})=>{
  await ready(page);
  await call(page,'block_update',{id:2,title:'Model — نموذج — 模型'});
  const original=(await call(page,'document_state')).response.result.document;
- for(const [language,save] of [['en','Save'],['ru','Сохранить'],['fr','Enregistrer'],['es','Guardar'],['ar','حفظ'],['zh','保存']]) {
+ for(const [language,save] of [["en","Save"],["ru","Сохранить"],["fr","Enregistrer"],["es","Guardar"],["ar","حفظ"],["zh","保存"],["vi","Lưu"],["de","Speichern"],["ko","저장"],["ja","保存"],["tr","Kaydet"],["sr","Сачувај"],["hr","Spremi"],["it","Salva"],["pt","Salvar"]]) {
   expect((await call(page,'language_set',{language})).ok).toBe(true);
   await expect.poll(()=>page.locator('html').getAttribute('lang')).toBe(language);
   expect(await page.evaluate(()=>window.wasmBindings?window.erluRuntime.translate('Save'):null)).toBe(save);

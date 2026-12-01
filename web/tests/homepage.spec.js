@@ -1,11 +1,12 @@
 import {test,expect} from '@playwright/test';
 import {translations} from '../site/translations.js';
 
-test('homepage supports all 15 languages, shareable URLs and RTL without overflow',async({page})=>{
+test('homepage supports all published languages, shareable URLs and RTL without overflow',async({page})=>{
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
  for(const [language,text] of Object.entries(translations)){
   await page.goto(`./?lang=${language}`);
   await expect(page.locator('html')).toHaveAttribute('lang',language);
+  await expect(page.locator('#language')).toHaveValue(language);
   await expect(page.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
   await expect(page.locator('h1')).toHaveText(text.heroTitle);
   await expect(page).toHaveTitle(text.title);

@@ -44,6 +44,10 @@ pub enum Command {
         #[serde(default)]
         clear_price: bool,
     },
+    BlockResize {
+        id: Id,
+        size: Point,
+    },
     ObjectsMove {
         positions: std::collections::BTreeMap<Id, Point>,
     },
@@ -97,6 +101,19 @@ pub enum Command {
         #[serde(default)]
         diagram: Option<Id>,
         state: DiagramState,
+    },
+    SupplementCreate {
+        source: Id,
+        kind: SupplementKind,
+        title: String,
+    },
+    SupplementUpdate {
+        diagram: Id,
+        title: Option<String>,
+        notes: Option<String>,
+    },
+    SupplementDelete {
+        diagram: Id,
     },
     Decompose {
         block: Id,
@@ -177,6 +194,7 @@ impl Command {
             Self::DocumentMetadata { .. }
                 | Self::BlockCreate { .. }
                 | Self::BlockUpdate { .. }
+                | Self::BlockResize { .. }
                 | Self::ObjectsMove { .. }
                 | Self::ObjectsDelete { .. }
                 | Self::NumbersSwap { .. }
@@ -188,6 +206,9 @@ impl Command {
                 | Self::CallMechanism { .. }
                 | Self::ColorsSet { .. }
                 | Self::DiagramState { .. }
+                | Self::SupplementCreate { .. }
+                | Self::SupplementUpdate { .. }
+                | Self::SupplementDelete { .. }
                 | Self::Decompose { .. }
                 | Self::CalculatePrices { .. }
                 | Self::ExtensionSet { .. }

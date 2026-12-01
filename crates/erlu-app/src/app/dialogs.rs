@@ -41,7 +41,9 @@ impl ErluApp {
                         if ui.button(self.ui_text("Open…")).clicked() {
                             self.open_file();
                         }
-                        if ui.button(self.ui_text("New")).clicked() {
+                        let new = ui.button(self.ui_text("New"));
+                        ui_target("startup.new", &new, None);
+                        if new.clicked() {
                             self.perform(Pending::New);
                             self.dialogs.startup = false;
                         }
@@ -379,6 +381,69 @@ impl ErluApp {
                     self.tree_ui(ui, s, s.document.root);
                 });
             self.dialogs.tree = open;
+        }
+        if let Some(mut form) = self.dialogs.supplement.take()
+            && s.document.diagrams.contains_key(&form.diagram)
+        {
+            let mut open = true;
+            let mut apply = false;
+            egui::Window::new(self.ui_text("Diagram properties…"))
+                .open(&mut open)
+                .default_width(360.)
+                .show(ctx, |ui| {
+                    ui.label(self.ui_text("Title:"));
+                    let title = ui.add(
+                        egui::TextEdit::singleline(&mut form.supplement.title)
+                            .char_limit(MAX_SUPPLEMENT_TITLE)
+                            .desired_width(f32::INFINITY),
+                    );
+                    ui_target("diagrams.title", &title, Some(&form.supplement.title));
+                    if form.supplement.kind == SupplementKind::Feo {
+                        ui.label(self.ui_text("Explanatory notes"));
+                        let notes = ui.add(
+                            egui::TextEdit::multiline(&mut form.supplement.notes)
+                                .char_limit(MAX_FEO_NOTES)
+                                .desired_width(f32::INFINITY)
+                                .desired_rows(5),
+                        );
+                        ui_target("diagrams.notes", &notes, Some(&form.supplement.notes));
+                    }
+                    let button = ui.add_enabled(
+                        !form.supplement.title.trim().is_empty(),
+                        egui::Button::new(self.ui_text("Apply")),
+                    );
+                    ui_target("diagrams.apply", &button, None);
+                    apply = button.clicked();
+                });
+            if apply {
+                self.execute(Command::SupplementUpdate {
+                    diagram: form.diagram,
+                    title: Some(form.supplement.title),
+                    notes: Some(form.supplement.notes),
+                });
+            } else if open {
+                self.dialogs.supplement = Some(form);
+            }
+        }
+        if let Some(diagram) = self.dialogs.delete_supplement
+            && s.document.diagrams.contains_key(&diagram)
+        {
+            egui::Window::new(self.ui_text("Delete diagram…"))
+                .collapsible(false)
+                .show(ctx, |ui| {
+                    ui.label(localization::display_text(&s.document.title(diagram)));
+                    ui.horizontal(|ui| {
+                        if ui.button(self.ui_text("Delete")).clicked() {
+                            self.execute(Command::SupplementDelete { diagram });
+                            self.dialogs.delete_supplement = None;
+                        }
+                        if ui.button(self.ui_text("Cancel")).clicked() {
+                            self.dialogs.delete_supplement = None;
+                        }
+                    });
+                });
+        } else {
+            self.dialogs.delete_supplement = None;
         }
         if let Some(report) = self.dialogs.report.take() {
             let mut open = true;

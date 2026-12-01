@@ -15,7 +15,7 @@ It is intended for analysts, engineers, and architects who use IDEF0 to understa
 - **Model validation:** diagnostics for structure, connections, numbering, and IDEF0 semantic rules.
 - **Cost analysis:** assign function costs and calculate totals through decomposition.
 - **Export:** PDF, SVG, and Markdown.
-- **Appearance:** light and dark themes, object colors, and an English, Russian, French, Spanish, Arabic, and Simplified Chinese interface.
+- **Appearance:** light and dark themes, object colors, and an interface available in [15 languages](docs/localization.md).
 - **Automation:** desktop MCP and an external-agent connector in the browser.
 
 Built-in checks help find modeling errors. They do not constitute full certification of standards compliance; see the [validation scope](docs/validation.md).
@@ -139,6 +139,8 @@ npm --prefix web test
 ```
 
 The static web build is written to `dist/web` and can be served over HTTPS. The [release workflow](.github/workflows/release.yml) publishes tested desktop packages and SHA-256 checksums to [GitHub Releases](https://github.com/ErLu-IDEF0-Editor/erlu/releases). Push a version tag such as `v0.1.2` to start a release.
+
+**erlu DFD** is maintained in its own repository. Open previously saved DFD models in that editor.
 
 ## Documentation
 

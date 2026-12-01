@@ -1,10 +1,10 @@
-export async function ready(page) {
+export async function ready(page, url = "./editor.html") {
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
- await page.goto('./editor.html');
+ await page.goto(url);
  try {
-  await page.waitForFunction(()=>window.erluStartupError||(window.erluReady&&window.erluRuntime?.actionSpecs?.()?.length>30),null,{timeout:30000});
+  await page.waitForFunction(()=>window.erluStartupError||(window.erluReady&&window.erluRuntime?.actionSpecs?.()?.some(spec=>spec.name==='document_state')),null,{timeout:30000});
   const failure=await page.evaluate(()=>window.erluStartupError);
   if(failure)throw new Error(failure);
  } catch(error) {
@@ -26,7 +26,7 @@ export async function clickUi(page,id) {
  const canvas=await page.locator('canvas').boundingBox();
  await page.mouse.move(canvas.x+target.x+target.width/2,canvas.y+target.y+target.height/2);
  const frame=await page.evaluate(()=>window.erluRuntime.uiSnapshot().frame);
- await page.waitForFunction(frame=>window.erluRuntime.uiSnapshot().frame>frame,frame);
+ await page.waitForFunction(frame=>window.erluRuntime.uiSnapshot().frame>frame,frame,{timeout:10000});
  await expectTarget(page,id);
  const current=await page.evaluate(id=>window.erluRuntime.uiSnapshot().targets[id],id);
  // Without a delay Playwright queues press and release together. Waiting for
@@ -40,5 +40,5 @@ async function expectTarget(page,id) {
  await page.waitForFunction(id=>{
   const target=window.erluRuntime.uiSnapshot().targets[id];
   return target?.enabled&&target.width>0&&target.height>0;
- },id);
+ },id,{timeout:10000});
 }

@@ -38,7 +38,7 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
             out.push(diagnostic("error", code, doc.root, None, message.into()));
         }
     }
-    for d in doc.diagrams.values() {
+    for d in doc.diagrams.values().filter(|d| d.supplement.is_none()) {
         let mut push = |severity: &str, code: &str, object: Option<Id>, message: String| {
             out.push(diagnostic(severity, code, d.id, object, message))
         };

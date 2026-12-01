@@ -85,7 +85,8 @@ try{
  assets=JSON.parse(document.getElementById('erlu-assets').textContent);
  build.textContent=assets.version.slice(0,7);
  const {createRuntime}=await import(assets.runtime);
- window.erluRuntime=createRuntime();
+ const canvas=document.getElementById('erlu');
+ window.erluRuntime=createRuntime(canvas);
  const bindings=await import(assets.module);
  const response=await fetch(assets.wasm);
  if(!response.ok)throw new Error(`WASM: HTTP ${response.status}`);
@@ -99,7 +100,7 @@ try{
  const slow=setTimeout(()=>{if(!ready)caption.textContent=text('slow');},30000);
  try{await bindings.default({module_or_path:tracked});}finally{clearTimeout(slow);}
  window.wasmBindings=bindings;caption.textContent=text('starting');
- const handle=new bindings.WebHandle();await handle.start(document.getElementById('erlu'));
+ const handle=new bindings.WebHandle();await handle.start(canvas);
  const chosen=picker.value;
  const result=JSON.parse(handle.call('language_set',JSON.stringify({language:chosen}),undefined));
  if(!result.ok)throw new Error(result.error.message);

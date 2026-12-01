@@ -128,7 +128,12 @@ pub fn route(doc: &Document, d: Id, a: &Arrow) -> Vec<Point> {
     let obstacles = doc.diagrams[&d]
         .blocks
         .values()
-        .map(|b| (b.pos - Point::new(1.5, 1.5), b.pos + Point::new(54.5, 28.)))
+        .map(|b| {
+            (
+                b.pos - Point::new(1.5, 1.5),
+                b.corner() + Point::new(1.5, 1.5),
+            )
+        })
         .collect::<Vec<_>>();
     let mut path = vec![s];
     let mut anchors: Vec<_> = a
@@ -257,7 +262,208 @@ fn manhattan(start: Point, end: Point, obs: &[(Point, Point)]) -> Vec<Point> {
     }
     vec![start, Point::new(end.x, start.y), end]
 }
+const TREE_BOX: Point = Point { x: 55., y: 27. };
+const TREE_STEP: Point = Point { x: 65., y: 42. };
+
+pub struct TreeNode<'a> {
+    pub block: &'a Block,
+    pub diagram: Id,
+    pub min: Point,
+    parent: Option<usize>,
+}
+
+impl TreeNode<'_> {
+    pub fn max(&self) -> Point {
+        self.min + TREE_BOX
+    }
+}
+
+pub fn node_tree_layout(doc: &Document, source: Id) -> (Point, Vec<TreeNode<'_>>) {
+    fn place<'a>(
+        doc: &'a Document,
+        block: &'a Block,
+        diagram: Id,
+        parent: Option<usize>,
+        depth: usize,
+        column: &mut usize,
+        nodes: &mut Vec<TreeNode<'a>>,
+    ) {
+        let start = *column;
+        let index = nodes.len();
+        nodes.push(TreeNode {
+            block,
+            diagram,
+            min: Point::new(0., depth as f64 * TREE_STEP.y),
+            parent,
+        });
+        if let Some(child) = block.child {
+            for b in sorted_blocks(&doc.diagrams[&child]) {
+                place(doc, b, child, Some(index), depth + 1, column, nodes);
+            }
+        }
+        if *column == start {
+            *column += 1;
+        }
+        nodes[index].min.x = (start + *column - 1) as f64 * TREE_STEP.x / 2.;
+    }
+
+    fn sorted_blocks(d: &Diagram) -> Vec<&Block> {
+        let mut blocks = d.blocks.values().collect::<Vec<_>>();
+        blocks.sort_by(|a, b| {
+            a.number
+                .len()
+                .cmp(&b.number.len())
+                .then(a.number.cmp(&b.number))
+        });
+        blocks
+    }
+
+    let mut nodes = Vec::new();
+    let mut columns = 0;
+    let root = &doc.diagrams[&source];
+    if let Some(parent) = root.parent_block {
+        let owner = doc.diagram_of(parent).unwrap();
+        place(
+            doc,
+            &doc.diagrams[&owner].blocks[&parent],
+            owner,
+            None,
+            0,
+            &mut columns,
+            &mut nodes,
+        );
+    } else {
+        for block in sorted_blocks(root) {
+            place(doc, block, source, None, 0, &mut columns, &mut nodes);
+        }
+    }
+    let width = columns.saturating_sub(1) as f64 * TREE_STEP.x + TREE_BOX.x;
+    let height = nodes.iter().map(|n| n.min.y).fold(0., f64::max) + TREE_BOX.y;
+    let page = doc.page();
+    let size = Point::new(page.x.max(width + 24.), page.y.max(height + 42.));
+    for node in &mut nodes {
+        node.min = node.min + Point::new(-width / 2., 10. - height / 2.);
+    }
+    (size, nodes)
+}
+
+fn tree_scene(doc: &Document, d: Id, source: Id, dark: bool, page: Option<usize>) -> Scene {
+    let (size, nodes) = node_tree_layout(doc, source);
+    let fg = if dark { "#ebebeb" } else { "#141414" };
+    let bg = if dark { "#1a1a1a" } else { "#ffffff" };
+    let half = Point::new(size.x / 2., size.y / 2.);
+    let mut primitives = vec![rect(Point::default() - half, half, fg, bg, 0.3)];
+    let title = doc.title(d);
+    let title_size = 4. * ((size.x - 24.) / text_extent(&title, 4.).x.max(1.)).min(1.);
+    primitives.push(text(
+        Point::new(0., 12. - half.y),
+        title,
+        title_size,
+        fg,
+        true,
+    ));
+    primitives.push(text(
+        Point::new(0., 20. - half.y),
+        doc.node(d),
+        2.8,
+        fg,
+        true,
+    ));
+    for node in &nodes {
+        if let Some(parent) = node.parent {
+            let from = nodes[parent].min + Point::new(TREE_BOX.x / 2., TREE_BOX.y);
+            let to = node.min + Point::new(TREE_BOX.x / 2., 0.);
+            let mid = (from.y + to.y) / 2.;
+            primitives.push(line(
+                vec![from, Point::new(from.x, mid), Point::new(to.x, mid), to],
+                fg,
+                0.35,
+            ));
+        }
+    }
+    for node in &nodes {
+        primitives.push(rect(node.min, node.max(), fg, bg, 0.4));
+        let lines = wrap(&node.block.title, 26);
+        let font = lines
+            .iter()
+            .map(|s| text_extent(s, 3.4).x)
+            .fold(1., f64::max);
+        let font = 3.4 * ((TREE_BOX.x - 6.) / font).min(1.);
+        let step = (17. / lines.len().max(1) as f64).min(4.);
+        let font = font.min(step);
+        let first = 9.5 - step * lines.len().saturating_sub(1) as f64 / 2.;
+        for (i, label) in lines.into_iter().enumerate() {
+            primitives.push(text(
+                node.min + Point::new(TREE_BOX.x / 2., first + i as f64 * step),
+                label,
+                font,
+                fg,
+                true,
+            ));
+        }
+        let number = &node.block.number;
+        let number_size = 2.7 * ((TREE_BOX.x - 6.) / text_extent(number, 2.7).x.max(1.)).min(1.);
+        primitives.push(text(
+            node.min + Point::new(TREE_BOX.x / 2., 22.),
+            number,
+            number_size,
+            fg,
+            true,
+        ));
+    }
+    if let Some(page) = page {
+        primitives.push(text(
+            Point::new(0., half.y - 4.),
+            page.to_string(),
+            2.5,
+            fg,
+            true,
+        ));
+    }
+    Scene { size, primitives }
+}
+
+fn exposition_lines(notes: &str, width: f64) -> Vec<String> {
+    let columns = ((width - 16.) / 3.3).floor() as usize;
+    let mut lines = Vec::new();
+    for paragraph in notes.trim().lines() {
+        let mut line = String::new();
+        for word in paragraph.split_whitespace() {
+            if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > columns {
+                lines.push(std::mem::take(&mut line));
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            for ch in word.chars() {
+                if line.chars().count() == columns {
+                    lines.push(std::mem::take(&mut line));
+                }
+                line.push(ch);
+            }
+        }
+        lines.push(line);
+    }
+    lines
+}
+
+pub fn scene_size(doc: &Document, d: Id) -> Point {
+    let page = doc.page();
+    match &doc.diagrams[&d].supplement {
+        Some(s) if s.kind == SupplementKind::NodeTree => node_tree_layout(doc, s.source).0,
+        Some(s) => {
+            let lines = exposition_lines(&s.notes, page.x);
+            Point::new(page.x, page.y + 2. * (12. + lines.len() as f64 * 4.5))
+        }
+        None => page,
+    }
+}
+
 pub fn scene(doc: &Document, d: Id, dark: bool, page: Option<usize>) -> Scene {
+    let supplement = doc.diagrams[&d].supplement.as_ref();
+    if let Some(s) = supplement.filter(|s| s.kind == SupplementKind::NodeTree) {
+        return tree_scene(doc, d, s.source, dark, page);
+    }
     let size = doc.page();
     let min = Point::new(-size.x / 2., -size.y / 2.);
     let max = Point::new(size.x / 2., size.y / 2.);
@@ -561,28 +767,42 @@ pub fn scene(doc: &Document, d: Id, dark: bool, page: Option<usize>) -> Scene {
     }
     for b in diagram.blocks.values() {
         let color = b.color.as_deref().unwrap_or(fg);
-        let mut block = rect(b.pos, b.pos + Point::new(53., 26.5), color, bg, 0.4);
+        let mut block = rect(b.pos, b.corner(), color, bg, 0.4);
         if let Primitive::Rect { radius, .. } = &mut block {
             *radius = 1.6;
         }
         p.push(block);
-        let lines = wrap(&b.title, 27);
+        let title_width = b.size.x - 5.3;
+        let lines = wrap(&b.title, (title_width / 1.75) as usize);
+        let widest_line = lines
+            .iter()
+            .map(|line| text_extent(line, 3.).x)
+            .fold(title_width, f64::max);
+        let title_scale = (title_width / widest_line)
+            .min((b.size.y - 7.) / (3.5 * lines.len() as f64))
+            .min(1.);
         for (i, t) in lines.iter().enumerate() {
             p.push(text(
-                b.pos + Point::new(2.65, 4. + i as f64 * 3.5),
+                b.pos + Point::new(2.65, 2. + (2. + i as f64 * 3.5) * title_scale),
                 t.clone(),
-                3.,
+                3. * title_scale,
                 color,
                 false,
             ));
         }
-        p.push(text(
-            b.pos + Point::new(48., 23.3),
+        let number_width = text_extent(&b.number, 2.5).x;
+        let number_size = 2.5 * ((b.size.x - 6.) / number_width).min(1.);
+        let mut number = text(
+            b.corner() - Point::new(2.65, 3.2),
             b.number.clone(),
-            2.5,
+            number_size,
             color,
-            true,
-        ));
+            false,
+        );
+        if let Primitive::Text { right, .. } = &mut number {
+            *right = true;
+        }
+        p.push(number);
         if let Some(price) = b.price {
             let num = format!("{price:.2}");
             let s = doc
@@ -590,7 +810,15 @@ pub fn scene(doc: &Document, d: Id, dark: bool, page: Option<usize>) -> Scene {
                 .currency_placement
                 .replace('1', &num)
                 .replace('?', &doc.meta.currency);
-            p.push(text(b.pos + Point::new(3., 23.3), s, 2.5, color, false));
+            let available = (b.size.x - 7. - number_width * number_size / 2.5).max(1.);
+            let price_size = 2.5 * (available / text_extent(&s, 2.5).x).min(1.);
+            p.push(text(
+                b.pos + Point::new(3., b.size.y - 3.2),
+                s,
+                price_size,
+                color,
+                false,
+            ));
         }
         if !b.child.is_some_and(|c| !doc.diagrams[&c].blocks.is_empty()) {
             p.push(line(
@@ -600,8 +828,36 @@ pub fn scene(doc: &Document, d: Id, dark: bool, page: Option<usize>) -> Scene {
             ));
         }
     }
+    let scene_size = if let Some(s) = supplement {
+        let lines = exposition_lines(&s.notes, size.x);
+        let size = Point::new(size.x, size.y + 2. * (12. + lines.len() as f64 * 4.5));
+        let half = Point::new(size.x / 2., size.y / 2.);
+        p[0] = rect(Point::default() - half, half, fg, bg, 0.3);
+        let heading = format!("{} · {}", doc.node(d), s.title);
+        let heading_size = 3.5 * ((size.x - 16.) / text_extent(&heading, 3.5).x.max(1.)).min(1.);
+        p.push(text(
+            Point::new(min.x + 8., min.y - 6.),
+            heading,
+            heading_size,
+            fg,
+            false,
+        ));
+        for (i, label) in lines.into_iter().enumerate() {
+            let font = 3.2 * ((size.x - 16.) / text_extent(&label, 3.2).x.max(1.)).min(1.);
+            p.push(text(
+                Point::new(min.x + 8., max.y + 5. + i as f64 * 4.5),
+                label,
+                font,
+                fg,
+                false,
+            ));
+        }
+        size
+    } else {
+        size
+    };
     Scene {
-        size,
+        size: scene_size,
         primitives: p,
     }
 }
@@ -717,7 +973,9 @@ pub fn svg_localized(
     page: Option<usize>,
     language: &str,
 ) -> String {
-    let scene = scene_localized(doc, d, dark, page, language);
+    scene_svg(scene_localized(doc, d, dark, page, language))
+}
+fn scene_svg(scene: Scene) -> String {
     let mut out = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}mm" height="{}mm" viewBox="{} {} {} {}">"#,
         scene.size.x,
@@ -809,7 +1067,9 @@ pub fn pdf_localized(
     let mut next = 3;
     let mut kids = vec![];
     for (i, &d) in diagrams.iter().enumerate() {
-        let xml = svg_localized(doc, d, dark, numbers.then_some(i + 1), language);
+        let scene = scene_localized(doc, d, dark, numbers.then_some(i + 1), language);
+        let size = scene.size;
+        let xml = scene_svg(scene);
         let tree = svg2pdf::usvg::Tree::from_str(&xml, &options)
             .map_err(|e| error("export_failed", e.to_string()))?;
         let (chunk, root) = svg2pdf::to_chunk(&tree, svg2pdf::ConversionOptions::default())
@@ -829,7 +1089,6 @@ pub fn pdf_localized(
         let content_id = pdf_writer::Ref::new(next + 1);
         next += 2;
         kids.push(page_id);
-        let size = doc.page();
         let w = (size.x * 72. / 25.4) as f32;
         let h = (size.y * 72. / 25.4) as f32;
         {

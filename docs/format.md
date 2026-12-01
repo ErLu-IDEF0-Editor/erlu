@@ -27,6 +27,15 @@ are checked on load and before committing commands.
 | `idef0.calls` | 1.0 | `idef0` |
 | `abc.costs` | 1.0 | `idef0` |
 | `appearance.colors` | 1.0 | `idef0` |
+| `idef0.supplements` | 1.0 | `idef0` |
+
+Supplementary diagrams carry a `supplement` object with a `kind` of
+`node_tree` or `feo`, a source diagram ID, a title, and optional FEO notes.
+The feature is required when the document contains a supplementary diagram.
+A node tree stores its source and title and derives its contents from the current
+model. A FEO stores an independent copy with its own object IDs. Deleting a source
+decomposition also removes its supplementary diagrams as part of the same
+undoable edit.
 
 The executable feature registry is `erlu-core::format::FEATURE_REGISTRY`.
 A feature changing model meaning must be required. Optional features may add
