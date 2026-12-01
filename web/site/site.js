@@ -2,6 +2,7 @@ import {translations} from './translations.js';
 
 const picker=document.getElementById('language');
 const dfdEditor=document.getElementById('dfd-editor');
+const nixosGuide=document.getElementById('nixos-guide');
 const download=document.getElementById('desktop-download');
 const options=document.getElementById('download-options');
 const optionsToggle=options.querySelector('summary');
@@ -46,6 +47,7 @@ function render(language){
  const dfdUrl=new URL(dfdEditor.href);
  dfdUrl.searchParams.set('lang',language);
  dfdEditor.href=dfdUrl.href;
+ nixosGuide.href=`./nixos/?lang=${language}`;
  for(const link of document.querySelectorAll('a[href*="editor.html"]'))link.href=`./editor.html?lang=${language}`;
 }
 const url=new URL(location.href);
