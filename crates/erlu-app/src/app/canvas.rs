@@ -258,6 +258,7 @@ impl ErluApp {
                 index,
                 path,
                 start,
+                ..
             }),
             Some(p),
         ) = (&self.drag, point)
@@ -725,7 +726,6 @@ impl ErluApp {
                 } else if !ids.contains(&id) {
                     ids = BTreeSet::from([id]);
                 }
-                self.select(ids.iter().copied().collect());
                 let positions = ids
                     .iter()
                     .filter_map(|id| {
@@ -735,19 +735,31 @@ impl ErluApp {
                             .or_else(|| diag.junctions.get(id).map(|j| (*id, j.pos)))
                     })
                     .collect::<BTreeMap<_, _>>();
-                if !positions.is_empty() {
-                    self.drag = Some(Drag::Move {
+                let segment = if positions.is_empty() {
+                    diag.arrows.get(&id).and_then(|arrow| {
+                        let path = render::route(&s.document, s.view.diagram, arrow);
+                        let (_, index, _) = render::nearest_on_path(p, &path)?;
+                        Some((index, path))
+                    })
+                } else {
+                    None
+                };
+                if let Some((index, path)) = segment {
+                    // Selection can change the canvas layout. Apply it after
+                    // computing the final drag position in the same layout.
+                    self.drag = Some(Drag::Segment {
+                        id,
+                        index,
+                        path,
                         start: p,
-                        positions,
+                        selection: ids.into_iter().collect(),
                     });
-                } else if let Some(a) = diag.arrows.get(&id) {
-                    let path = render::route(&s.document, s.view.diagram, a);
-                    if let Some((_, index, _)) = render::nearest_on_path(p, &path) {
-                        self.drag = Some(Drag::Segment {
-                            id,
-                            index,
-                            path,
+                } else {
+                    self.select(ids.into_iter().collect());
+                    if !positions.is_empty() {
+                        self.drag = Some(Drag::Move {
                             start: p,
+                            positions,
                         });
                     }
                 }
@@ -883,7 +895,9 @@ impl ErluApp {
                     index,
                     path,
                     start,
+                    selection,
                 } => {
+                    self.select(selection);
                     let edited = routing::drag_segment(
                         &s.document,
                         s.view.diagram,

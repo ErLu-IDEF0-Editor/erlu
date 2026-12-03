@@ -68,6 +68,7 @@ enum Drag {
         index: usize,
         path: Vec<Point>,
         start: Point,
+        selection: Vec<Id>,
     },
     Box {
         start: Point,
