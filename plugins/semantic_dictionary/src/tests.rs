@@ -9,6 +9,15 @@ fn context() -> Value {
         "5":{"parent_block":4,"blocks":{"6":{"number":"A11"}},"arrows":{"30":{"label":"req","interface":{"parent_arrow":20,"stub":false}}}}
     }}})
 }
+fn context_with_feo() -> Value {
+    let mut ctx = context();
+    ctx["document"]["diagrams"]["50"] = json!({
+        "supplement":{"kind":"feo","source":3,"title":"Example"},
+        "parent_block":null,"blocks":{"51":{"number":"A1"}},
+        "arrows":{"60":{"label":"req"},"61":{"label":"req","label_source":60}}
+    });
+    ctx
+}
 fn invoke(ctx: &mut Value, action: &str, args: Value) -> Result<Value, String> {
     ctx["arguments"] = args;
     let out: Value = serde_json::from_str(&run(action, &ctx.to_string())?).unwrap();
@@ -48,6 +57,10 @@ fn add(ctx: &mut Value, code: &str, term: &str) {
 }
 fn bind(ctx: &mut Value, code: &str) {
     invoke(ctx, "binding.set", json!({"code":code})).unwrap();
+}
+fn add_legacy_feo_binding(ctx: &mut Value, code: &str) {
+    let id = Data::read(&ctx["document"]).unwrap().id(code).unwrap();
+    ctx["document"]["extensions"][NS]["data"]["bindings"]["60"] = json!(id);
 }
 fn query(ctx: &mut Value, action: &str, args: Value) -> Value {
     let before = ctx["document"].clone();
@@ -115,6 +128,97 @@ fn binding_tracks_the_entire_inherited_group_and_new_segments() {
     );
     ctx["view"]["selection"] = json!([41, 42]);
     assert!(invoke(&mut ctx, "binding.set", json!({"code":"request"})).is_err());
+}
+#[test]
+fn feo_arrows_are_outside_scoped_search_and_binding() {
+    let mut ctx = context_with_feo();
+    add(&mut ctx, "request", "Request");
+    bind(&mut ctx, "request");
+    ctx["view"] = json!({"diagram":50,"selection":[61]});
+    let report = query(&mut ctx, "validate", json!({"scope":"diagram"}));
+    assert_eq!(report["diagnostics"], json!([]));
+    let before = ctx["document"].clone();
+    assert!(invoke(&mut ctx, "binding.set", json!({"code":"request"})).is_err());
+    assert!(invoke(&mut ctx, "binding.clear", json!({})).is_err());
+    assert_eq!(ctx["document"], before);
+
+    // A dictionary saved by the previous plugin can have a binding on the copy.
+    add_legacy_feo_binding(&mut ctx, "request");
+    let search = query(&mut ctx, "search", json!({"query":"Request"}));
+    assert_eq!(search["matches"][0]["code"], "request");
+    let search = query(&mut ctx, "search", json!({"scope":"diagram"}));
+    assert_eq!(search["matches"], json!([]));
+    let usage = query(&mut ctx, "usage", json!({"code":"request"}));
+    assert_eq!(usage["uses"].as_array().unwrap().len(), 5);
+    assert!(
+        usage["uses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["diagram"] != 50)
+    );
+}
+
+#[test]
+fn normalization_ignores_a_previously_bound_feo_group() {
+    let mut ctx = context_with_feo();
+    add(&mut ctx, "request", "Request");
+    bind(&mut ctx, "request");
+    add_legacy_feo_binding(&mut ctx, "request");
+    let revision = ctx["revision"].clone();
+    assert!(
+        invoke(
+            &mut ctx,
+            "normalize.apply",
+            json!({"roots":[10,60],"preview_revision":revision})
+        )
+        .is_err()
+    );
+    let preview = query(&mut ctx, "normalize.preview", json!({}));
+    let args = &preview["confirm_action"]["arguments"];
+    assert_eq!(args["roots"], json!([10]));
+    let feo = ctx["document"]["diagrams"]["50"].clone();
+    let out = invoke(&mut ctx, "normalize.apply", args.clone()).unwrap();
+    assert_eq!(
+        out["commands"],
+        json!([{"action":"arrow_update","args":{"id":10,"label":"Request"}}])
+    );
+    assert_eq!(ctx["document"]["diagrams"]["50"], feo);
+}
+
+#[test]
+fn legacy_feo_bindings_can_be_pruned_before_or_after_diagram_deletion() {
+    let mut ctx = context_with_feo();
+    add(&mut ctx, "request", "Request");
+    bind(&mut ctx, "request");
+    let live = ctx["document"]["extensions"][NS]["data"]["bindings"].clone();
+    add(&mut ctx, "example", "Example");
+    add_legacy_feo_binding(&mut ctx, "example");
+    for deleted in [false, true] {
+        let mut ctx = ctx.clone();
+        if deleted {
+            ctx["document"]["diagrams"]
+                .as_object_mut()
+                .unwrap()
+                .remove("50");
+        }
+        let report = query(&mut ctx, "validate", json!({}));
+        let diagnostics = report["diagnostics"].as_array().unwrap();
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| d["code"] == "orphan_binding" && d["object"] == "60")
+        );
+        assert!(
+            !diagnostics
+                .iter()
+                .any(|d| d["object"] == 60 || d["object"] == 61)
+        );
+        assert!(invoke(&mut ctx, "concept.remove", json!({"code":"example"})).is_err());
+        invoke(&mut ctx, "data.prune", json!({})).unwrap();
+        assert_eq!(ctx["document"]["extensions"][NS]["data"]["bindings"], live);
+        invoke(&mut ctx, "concept.remove", json!({"code":"example"})).unwrap();
+    }
 }
 #[test]
 fn normalization_previews_all_uses_and_freezes_groups_instead_of_selection() {

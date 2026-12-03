@@ -141,8 +141,11 @@ pub struct Graph {
 impl Graph {
     pub fn read(doc: &Value) -> Result<Self, String> {
         let diagrams = doc["diagrams"].as_object().ok_or("Missing diagrams")?;
+        let model_diagrams = diagrams
+            .iter()
+            .filter(|(_, d)| !d["supplement"].is_object());
         let mut numbers = BTreeMap::new();
-        for d in diagrams.values() {
+        for (_, d) in model_diagrams.clone() {
             for (id, b) in d["blocks"].as_object().ok_or("Missing blocks")? {
                 numbers.insert(
                     id.parse::<u64>().map_err(|_| "Invalid block ID")?,
@@ -151,7 +154,7 @@ impl Graph {
             }
         }
         let mut arrows = BTreeMap::new();
-        for (diagram, d) in diagrams {
+        for (diagram, d) in model_diagrams {
             let diagram = diagram.parse::<u64>().map_err(|_| "Invalid diagram ID")?;
             let node = d["parent_block"]
                 .as_u64()
@@ -232,7 +235,7 @@ impl Graph {
             return Err("Invalid scope".into());
         }
         if scope == "selection" && ids.is_empty() {
-            return Err("Select at least one ordinary arrow; call arrows and interface placeholders are excluded".into());
+            return Err("Select at least one ordinary arrow in a model diagram; supplementary diagrams, call arrows and interface placeholders are excluded".into());
         }
         Ok(ids)
     }
