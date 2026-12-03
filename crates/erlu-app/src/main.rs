@@ -1,3 +1,5 @@
+#[cfg(not(target_arch = "wasm32"))]
+mod cli;
 #[cfg(target_arch = "wasm32")]
 fn main() {
     erlu_app::link_web_exports();
@@ -8,6 +10,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use erlu_core::*;
     use std::sync::{Arc, Mutex};
     let args = std::env::args().skip(1).collect::<Vec<_>>();
+    if matches!(args.first().map(String::as_str), Some("validate" | "export")) {
+        std::process::exit(cli::entry(&args));
+    }
     if args.first().map(String::as_str) == Some("schema") {
         println!(
             "{}",
