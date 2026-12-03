@@ -1,7 +1,7 @@
 { pkgs ? import <nixpkgs> {} }:
 let runtimeLibraries = with pkgs; [ libGL libxkbcommon wayland libx11 libxcursor libxrandr libxi ];
 in pkgs.mkShell {
-  packages = with pkgs; [ cargo rustc rustfmt clippy pkg-config lld trunk wasm-bindgen-cli wasm-tools nodejs python3 ] ++ runtimeLibraries;
+  packages = with pkgs; [ cargo rustc rustfmt clippy pkg-config lld trunk wasm-bindgen-cli wasm-tools nodejs python3 poppler-utils ] ++ runtimeLibraries;
   LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibraries;
   shellHook = ''
     export NO_COLOR=true

@@ -284,6 +284,7 @@ fn inherited_boundary_coordinates_do_not_slide_with_an_end_segment() {
             stub: false,
         }),
         call_ref: None,
+        tunnel_parent: None,
         color: None,
         extra: Extra::new(),
     };

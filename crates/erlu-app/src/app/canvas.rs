@@ -59,6 +59,119 @@ impl ErluApp {
     }
 
     pub(super) fn canvas(&mut self, ui: &mut egui::Ui, s: &Engine) {
+        if let Some(records) = s
+            .document
+            .extensions
+            .get(review::NAMESPACE)
+            .and_then(|e| e["data"]["threads"].as_object())
+        {
+            let mut visible = records
+                .values()
+                .filter(|entry| {
+                    let note = &entry["comment"];
+                    note["object_id"]
+                        .as_u64()
+                        .is_some_and(|id| s.view.selection.contains(&id))
+                        || (note["object_kind"] == "diagram"
+                            && note["diagram_id"] == s.view.diagram)
+                })
+                .peekable();
+            if visible.peek().is_some() {
+                egui::ScrollArea::vertical()
+                    .id_salt("canvas_review_comments")
+                    .max_height(90.)
+                    .show(ui, |ui| {
+                        for entry in visible {
+                            ui.label(format!(
+                                "{} · {}",
+                                self.tr(if entry["resolved"] == true {
+                                    "Resolved"
+                                } else {
+                                    "Open comment"
+                                }),
+                                entry["comment"]["text"].as_str().unwrap_or("")
+                            ));
+                        }
+                    });
+            }
+        }
+        let selected_arrow = s
+            .view
+            .selection
+            .first()
+            .filter(|_| s.view.selection.len() == 1)
+            .and_then(|id| s.document.diagrams[&s.view.diagram].arrows.get(id))
+            .filter(|a| a.call_ref.is_none());
+        // A hover repaint must not rebuild the model's connectivity graph.
+        // The revision changes when a document is opened, edited or restored.
+        let trace = selected_arrow.map(|a| {
+            let key = egui::Id::unique("canvas_arrow_path");
+            ui.ctx().data_mut(|data| {
+                let cached = data.get_temp_mut_or_default::<(u64, Option<Id>, Arc<BTreeMap<Id,BTreeSet<Id>>>)>(key);
+                if (cached.0,cached.1)!=(s.revision,Some(a.id)) {
+                    *cached=(s.revision,Some(a.id),Arc::new(icom::trace(&s.document,a.id)));
+                }
+                Arc::clone(&cached.2)
+            })
+        }).unwrap_or_default();
+        if let Some(a) = selected_arrow {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(self.tr("Arrow path"));
+                for (&sheet, ids) in trace.iter() {
+                    let link = ui.selectable_label(
+                        sheet == s.view.diagram,
+                        format!("{} ({})", s.document.node(sheet), ids.len()),
+                    );
+                    ui_target(&format!("trace.sheet.{sheet}"), &link, None);
+                    if link.clicked() && sheet != s.view.diagram {
+                        self.execute(Command::Navigate { diagram: sheet });
+                        self.select(vec![*ids.first().unwrap()]);
+                    }
+                }
+                let edit = ui.button(self.ui_text("Arrow label"));
+                ui_target("trace.edit", &edit, None);
+                if edit.clicked() {
+                    self.dialogs.arrow = Some(a.clone());
+                }
+                let targets = icom::tunnel_targets(&s.document, s.view.diagram, a);
+                if !targets.is_empty() || a.tunnel_parent.is_some() {
+                    ui.menu_button(self.tr("Tunnel endpoint"), |ui| {
+                        if a.tunnel_parent.is_some() && ui.button(self.tr("Remove link")).clicked()
+                        {
+                            self.execute(Command::TunnelLink {
+                                arrow: a.id,
+                                parent: None,
+                            });
+                            ui.close();
+                        }
+                        for (sheet, parent) in targets {
+                            let label = &s.document.diagrams[&sheet].arrows[&parent].label;
+                            if ui
+                                .selectable_label(
+                                    a.tunnel_parent == Some(parent),
+                                    format!("{} · #{parent} {label}", s.document.node(sheet)),
+                                )
+                                .clicked()
+                            {
+                                self.execute(Command::TunnelLink {
+                                    arrow: a.id,
+                                    parent: Some(parent),
+                                });
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+                if a.tunnel_parent.is_none()
+                    && a.interface.is_none()
+                    && [&a.from, &a.to]
+                        .iter()
+                        .any(|ep| ep.tunneled && matches!(ep.anchor, Anchor::Boundary { .. }))
+                {
+                    ui.label(self.tr("Unlinked tunnel"));
+                }
+            });
+        }
         let (response, painter) =
             ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         ui_target("canvas", &response, None);
@@ -269,6 +382,27 @@ impl ErluApp {
             }
             return;
         }
+        if let Some(ids) = trace.get(&s.view.diagram) {
+            for id in ids {
+                let arrow = &preview.diagrams[&s.view.diagram].arrows[id];
+                let path = render::route(&preview, s.view.diagram, arrow);
+                painter.add(egui::Shape::line(
+                    path.into_iter().map(to_screen).collect(),
+                    Stroke::new(2.5, Color32::from_rgb(243, 153, 42)),
+                ));
+                for ep in [&arrow.from, &arrow.to] {
+                    if ep.tunneled
+                        && let Some(p) = preview.endpoint(s.view.diagram, ep)
+                    {
+                        painter.circle_stroke(
+                            to_screen(p),
+                            6.,
+                            Stroke::new(2., Color32::from_rgb(243, 153, 42)),
+                        );
+                    }
+                }
+            }
+        }
         for id in &s.view.selection {
             if let Some(b) = preview.diagrams[&s.view.diagram].blocks.get(id) {
                 let accent = Color32::from_rgb(60, 140, 240);
@@ -348,6 +482,7 @@ impl ErluApp {
                         color: None,
                         interface: None,
                         call_ref: None,
+                        tunnel_parent: None,
                         extra: Extra::new(),
                     };
                     routing::align_ports(&doc, s.view.diagram, &mut arrow);

@@ -201,6 +201,14 @@
         },
         "to": {
           "$ref": "#/$defs/Endpoint"
+        },
+        "tunnel_parent": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
         }
       },
       "additionalProperties": true,

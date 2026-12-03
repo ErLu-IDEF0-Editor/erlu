@@ -1,3 +1,4 @@
+mod block_transfer;
 use crate::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -265,6 +266,10 @@ impl Engine {
                         "Enter a version name between 1 and 120 characters",
                     ));
                 }
+                self.document
+                    .extensions
+                    .entry(review::NAMESPACE.into())
+                    .or_insert_with(|| json!({"version":1,"data":review::new_identity()}));
                 let mut snapshot = self.document.clone();
                 snapshot.versions.clear();
                 snapshot.features.optional.remove(versions::FEATURE);
@@ -292,6 +297,11 @@ impl Engine {
             )),
             Command::VersionRestore { id } => {
                 let mut restored = (*self.document.version(id)?.snapshot).clone();
+                if let Some(identity) = self.document.extensions.get(review::NAMESPACE) {
+                    restored
+                        .extensions
+                        .insert(review::NAMESPACE.into(), identity.clone());
+                }
                 restored.id_sequence = self.next_id();
                 restored.versions = std::mem::take(&mut self.document.versions);
                 restored.features.optional.insert(versions::FEATURE.into());
@@ -342,6 +352,10 @@ impl Engine {
                     json!({"diagram":d,"object":diag.blocks.get(&id).map(|v|json!(v)).or_else(||diag.arrows.get(&id).map(|v|json!(v))).or_else(||diag.junctions.get(&id).map(|v|json!(v))).unwrap()}),
                 )
             }
+            Command::BlockTransferPreview { block, destination } => {
+                self.preview_transfer(block, destination)
+            }
+            Command::BlockTransfer { block, destination } => self.transfer(block, destination),
             Command::BlockCreate {
                 diagram,
                 pos,
@@ -497,6 +511,26 @@ impl Engine {
                 }
                 Ok(json!({"id":id}))
             }
+            Command::TunnelLink { arrow, parent } => {
+                let sheet = self.object_diagram(arrow)?;
+                if let Some(id) = parent {
+                    let a = self.document.diagrams[&sheet]
+                        .arrows
+                        .get(&arrow)
+                        .ok_or_else(|| error("invalid_arguments", "Select an arrow"))?;
+                    if !icom::tunnel_targets(&self.document, sheet, a)
+                        .iter()
+                        .any(|&(_, target)| target == id)
+                    {
+                        return Err(error(
+                            "invalid_arguments",
+                            "Choose a tunneled attachment on a matching ancestor block",
+                        ));
+                    }
+                }
+                self.arrow_mut(arrow)?.tunnel_parent = parent;
+                Ok(json!({}))
+            }
             Command::ArrowUpdate {
                 id,
                 from,
@@ -567,8 +601,40 @@ impl Engine {
                 );
                 let mid = Endpoint::new(Anchor::Junction { id: junction });
                 self.arrow_mut(id)?.to = mid.clone();
+                let boundary_at_end = matches!(original.to.anchor, Anchor::Boundary { .. });
+                let target_block = match original.to.anchor {
+                    Anchor::Block { id, .. } => Some(id),
+                    _ => None,
+                };
                 let forward =
                     self.create_arrow(d, mid.clone(), original.to, original.label.clone())?;
+                // References follow the segment still carrying the original endpoint.
+                if boundary_at_end {
+                    let a = self.arrow_mut(id)?;
+                    let interface = a.interface.take();
+                    let tunnel = a.tunnel_parent.take();
+                    let a = self.arrow_mut(forward)?;
+                    a.interface = interface;
+                    a.tunnel_parent = tunnel;
+                }
+                if let Some(block) = target_block {
+                    for sheet in self.document.diagrams.values_mut() {
+                        for lower in sheet.arrows.values_mut() {
+                            if sheet.parent_block == Some(block)
+                                && let Some(i) = &mut lower.interface
+                                && i.parent_arrow == id
+                                && i.port != Port::Output
+                            {
+                                i.parent_arrow = forward;
+                            }
+                            if lower.tunnel_parent == Some(id)
+                                && matches!(lower.from.anchor, Anchor::Boundary { .. })
+                            {
+                                lower.tunnel_parent = Some(forward);
+                            }
+                        }
+                    }
+                }
                 let source = original.label_source.unwrap_or(id);
                 {
                     let a = self.arrow_mut(forward)?;
@@ -665,6 +731,7 @@ impl Engine {
                     color: None,
                     interface: None,
                     call_ref: Some(reference),
+                    tunnel_parent: None,
                     extra: Extra::new(),
                 };
                 self.diagram_mut(d)?.arrows.insert(id, a);
@@ -1028,6 +1095,7 @@ impl Engine {
             .map(|mut a| {
                 a.id = ids[&a.id];
                 a.interface = None;
+                a.tunnel_parent = None;
                 a.call_ref = a.call_ref.map(|old| ids[&old]);
                 if let Some(old) = a.label_source {
                     a.label_source = ids.get(&old).copied();
@@ -1098,6 +1166,7 @@ impl Engine {
                 color: None,
                 interface: None,
                 call_ref: None,
+                tunnel_parent: None,
                 extra: Extra::new(),
             },
         );
@@ -1271,7 +1340,7 @@ impl Engine {
         }
         Ok(any.then_some(sum))
     }
-    fn refresh_interfaces(&mut self) -> Result<()> {
+    pub(crate) fn refresh_interfaces(&mut self) -> Result<()> {
         let parents = self.order();
         for d in parents {
             let blocks = self.document.diagrams[&d]

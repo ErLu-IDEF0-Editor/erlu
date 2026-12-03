@@ -42,6 +42,14 @@ pub enum Command {
     ObjectGet {
         id: Id,
     },
+    BlockTransferPreview {
+        block: Id,
+        destination: Id,
+    },
+    BlockTransfer {
+        block: Id,
+        destination: Id,
+    },
     BlockCreate {
         #[serde(default)]
         diagram: Option<Id>,
@@ -91,6 +99,10 @@ pub enum Command {
         id: Id,
         point: Point,
         target: Option<Endpoint>,
+    },
+    TunnelLink {
+        arrow: Id,
+        parent: Option<Id>,
     },
     InterfaceConnect {
         id: Id,
@@ -206,6 +218,7 @@ impl Command {
             Self::DocumentMetadata { .. }
                 | Self::VersionCreate { .. }
                 | Self::VersionRestore { .. }
+                | Self::BlockTransfer { .. }
                 | Self::BlockCreate { .. }
                 | Self::BlockUpdate { .. }
                 | Self::BlockResize { .. }
@@ -215,6 +228,7 @@ impl Command {
                 | Self::ArrowCreate { .. }
                 | Self::ArrowUpdate { .. }
                 | Self::ArrowBranch { .. }
+                | Self::TunnelLink { .. }
                 | Self::InterfaceConnect { .. }
                 | Self::InterfaceMove { .. }
                 | Self::CallMechanism { .. }
@@ -253,6 +267,7 @@ pub fn action_specs() -> Vec<ActionSpec> {
                     | "document_serialize"
                     | "version_list"
                     | "version_compare"
+                    | "block_transfer_preview"
                     | "node_tree"
                     | "object_get"
                     | "validate"

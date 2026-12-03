@@ -157,6 +157,8 @@ pub struct Arrow {
     pub interface: Option<Interface>,
     #[serde(default)]
     pub call_ref: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tunnel_parent: Option<Id>,
     #[serde(default, flatten)]
     pub extra: Extra,
 }

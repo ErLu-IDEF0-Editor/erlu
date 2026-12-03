@@ -1,0 +1,877 @@
+{
+  "diagrams": {
+    "1": {
+      "arrows": {
+        "3": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "control",
+              "t": 0.5
+            },
+            "tunneled": false
+          },
+          "id": 3,
+          "interface": null,
+          "label": "Schedule",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "id": 2,
+              "kind": "block",
+              "port": "control",
+              "t": 0.5
+            },
+            "tunneled": false
+          }
+        },
+        "4": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "id": 2,
+              "kind": "block",
+              "port": "output",
+              "t": 0.5
+            },
+            "tunneled": false
+          },
+          "id": 4,
+          "interface": null,
+          "label": "Time signals",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "output",
+              "t": 0.5
+            },
+            "tunneled": false
+          }
+        },
+        "5": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "input",
+              "t": 0.5
+            },
+            "tunneled": false
+          },
+          "id": 5,
+          "interface": null,
+          "label": "Instructions",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "id": 2,
+              "kind": "block",
+              "port": "input",
+              "t": 0.5
+            },
+            "tunneled": true
+          }
+        },
+        "16": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "control",
+              "t": 0.2
+            },
+            "tunneled": false
+          },
+          "id": 16,
+          "interface": null,
+          "label": "Time window",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "kind": "block",
+              "port": "control",
+              "t": 0.2,
+              "id": 2
+            },
+            "tunneled": false
+          }
+        },
+        "18": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "input",
+              "t": 0.8
+            },
+            "tunneled": false
+          },
+          "id": 18,
+          "interface": null,
+          "label": "Sample",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "kind": "block",
+              "port": "input",
+              "t": 0.8,
+              "id": 2
+            },
+            "tunneled": false
+          }
+        },
+        "20": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "mechanism",
+              "t": 0.35
+            },
+            "tunneled": false
+          },
+          "id": 20,
+          "interface": null,
+          "label": "Reference clock",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "kind": "block",
+              "port": "mechanism",
+              "t": 0.35,
+              "id": 2
+            },
+            "tunneled": false
+          }
+        }
+      },
+      "blocks": {
+        "2": {
+          "child": 6,
+          "color": null,
+          "id": 2,
+          "number": "A0",
+          "pos": {
+            "x": -26.5,
+            "y": -9.05
+          },
+          "price": null,
+          "size": {
+            "x": 53.0,
+            "y": 26.5
+          },
+          "title": "Generate time signals"
+        }
+      },
+      "id": 1,
+      "junctions": {},
+      "notation": "idef0",
+      "parent_block": null,
+      "state": "working"
+    },
+    "6": {
+      "arrows": {
+        "12": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "id": 10,
+              "kind": "block",
+              "port": "output",
+              "t": 0.5
+            },
+            "tunneled": false
+          },
+          "id": 12,
+          "interface": null,
+          "label": "Timing command",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "id": 11,
+              "kind": "block",
+              "port": "control",
+              "t": 0.5
+            },
+            "tunneled": false
+          }
+        },
+        "14": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "id": 11,
+              "kind": "block",
+              "port": "output",
+              "t": 0.5
+            },
+            "tunneled": false
+          },
+          "id": 14,
+          "interface": null,
+          "label": "Stability feedback",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "id": 10,
+              "kind": "block",
+              "port": "control",
+              "t": 0.5
+            },
+            "tunneled": false
+          }
+        },
+        "15": {
+          "bends": [],
+          "call_ref": 11,
+          "color": null,
+          "from": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "mechanism",
+              "t": 0.35
+            },
+            "tunneled": false
+          },
+          "id": 15,
+          "interface": null,
+          "label": "A2 Publish signal",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "id": 10,
+              "kind": "block",
+              "port": "mechanism",
+              "t": 0.5
+            },
+            "tunneled": false
+          }
+        },
+        "7": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "control",
+              "t": 0.5
+            },
+            "tunneled": false
+          },
+          "id": 7,
+          "interface": {
+            "parent_arrow": 3,
+            "port": "control",
+            "stub": false,
+            "t": 0.5
+          },
+          "label": "Schedule",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "id": 10,
+              "kind": "block",
+              "port": "mechanism",
+              "t": 0.5
+            },
+            "tunneled": false
+          }
+        },
+        "8": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "id": 11,
+              "kind": "block",
+              "port": "output",
+              "t": 0.5
+            },
+            "tunneled": false
+          },
+          "id": 8,
+          "interface": {
+            "parent_arrow": 4,
+            "port": "output",
+            "stub": false,
+            "t": 0.5
+          },
+          "label": "Time signals",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "output",
+              "t": 0.5
+            },
+            "tunneled": false
+          }
+        },
+        "17": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "control",
+              "t": 0.2
+            },
+            "tunneled": false
+          },
+          "id": 17,
+          "interface": {
+            "port": "control",
+            "parent_arrow": 16,
+            "stub": false,
+            "t": 0.2
+          },
+          "label": "Time window",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "kind": "block",
+              "port": "control",
+              "t": 0.2,
+              "id": 11
+            },
+            "tunneled": false
+          }
+        },
+        "19": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "input",
+              "t": 0.8
+            },
+            "tunneled": false
+          },
+          "id": 19,
+          "interface": {
+            "port": "input",
+            "parent_arrow": 18,
+            "stub": false,
+            "t": 0.8
+          },
+          "label": "Sample",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "kind": "block",
+              "port": "input",
+              "t": 0.8,
+              "id": 11
+            },
+            "tunneled": false
+          }
+        },
+        "21": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "mechanism",
+              "t": 0.35
+            },
+            "tunneled": false
+          },
+          "id": 21,
+          "interface": {
+            "port": "mechanism",
+            "parent_arrow": 20,
+            "stub": false,
+            "t": 0.35
+          },
+          "label": "Reference clock",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "kind": "block",
+              "port": "mechanism",
+              "t": 0.35,
+              "id": 11
+            },
+            "tunneled": false
+          }
+        },
+        "41": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "id": 11,
+              "kind": "block",
+              "port": "output",
+              "t": 0.85
+            },
+            "tunneled": false
+          },
+          "id": 41,
+          "interface": null,
+          "label": "Inspection request",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "id": 40,
+              "kind": "block",
+              "port": "control",
+              "t": 0.35
+            },
+            "tunneled": false
+          }
+        },
+        "42": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "id": 40,
+              "kind": "block",
+              "port": "output",
+              "t": 0.85
+            },
+            "tunneled": false
+          },
+          "id": 42,
+          "interface": null,
+          "label": "Inspection result",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "id": 11,
+              "kind": "block",
+              "port": "input",
+              "t": 0.35
+            },
+            "tunneled": false
+          }
+        }
+      },
+      "blocks": {
+        "10": {
+          "child": 26,
+          "color": null,
+          "id": 10,
+          "number": "A1",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "price": null,
+          "size": {
+            "x": 53.0,
+            "y": 26.5
+          },
+          "title": "Filter signal"
+        },
+        "11": {
+          "child": null,
+          "color": null,
+          "id": 11,
+          "number": "A2",
+          "pos": {
+            "x": 60.0,
+            "y": 0.0
+          },
+          "price": null,
+          "size": {
+            "x": 53.0,
+            "y": 26.5
+          },
+          "title": "Publish signal"
+        },
+        "40": {
+          "child": null,
+          "color": null,
+          "id": 40,
+          "number": "A3",
+          "pos": {
+            "x": -80.0,
+            "y": 10.0
+          },
+          "price": null,
+          "size": {
+            "x": 53.0,
+            "y": 26.5
+          },
+          "title": "Inspect sample"
+        }
+      },
+      "id": 6,
+      "junctions": {},
+      "notation": "idef0",
+      "parent_block": 2,
+      "state": "working"
+    },
+    "26": {
+      "arrows": {
+        "27": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "control",
+              "t": 0.5
+            },
+            "tunneled": false
+          },
+          "id": 27,
+          "interface": {
+            "port": "control",
+            "parent_arrow": 14,
+            "stub": false,
+            "t": 0.5
+          },
+          "label": "Stability feedback",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "kind": "block",
+              "port": "control",
+              "t": 0.5,
+              "id": 30
+            },
+            "tunneled": false
+          }
+        },
+        "28": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "mechanism",
+              "t": 0.5
+            },
+            "tunneled": false
+          },
+          "id": 28,
+          "interface": {
+            "port": "mechanism",
+            "parent_arrow": 7,
+            "stub": false,
+            "t": 0.5
+          },
+          "label": "Schedule",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "kind": "block",
+              "port": "mechanism",
+              "t": 0.5,
+              "id": 30
+            },
+            "tunneled": false
+          }
+        },
+        "29": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "kind": "block",
+              "port": "output",
+              "t": 0.5,
+              "id": 31
+            },
+            "tunneled": false
+          },
+          "id": 29,
+          "interface": {
+            "port": "output",
+            "parent_arrow": 12,
+            "stub": false,
+            "t": 0.5
+          },
+          "label": "Timing command",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "output",
+              "t": 0.5
+            },
+            "tunneled": false
+          }
+        },
+        "32": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "kind": "boundary",
+              "port": "input",
+              "t": 0.7
+            },
+            "tunneled": true
+          },
+          "id": 32,
+          "interface": null,
+          "label": "Calibration",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "kind": "block",
+              "port": "input",
+              "t": 0.7,
+              "id": 30
+            },
+            "tunneled": false
+          },
+          "tunnel_parent": 5
+        },
+        "33": {
+          "bends": [],
+          "call_ref": null,
+          "color": null,
+          "from": {
+            "anchor": {
+              "kind": "block",
+              "port": "output",
+              "t": 0.5,
+              "id": 30
+            },
+            "tunneled": false
+          },
+          "id": 33,
+          "interface": null,
+          "label": "Measured drift",
+          "label_hidden": false,
+          "label_offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "label_source": null,
+          "to": {
+            "anchor": {
+              "kind": "block",
+              "port": "control",
+              "t": 0.5,
+              "id": 31
+            },
+            "tunneled": false
+          }
+        }
+      },
+      "blocks": {
+        "30": {
+          "child": null,
+          "color": null,
+          "id": 30,
+          "number": "A11",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "price": null,
+          "size": {
+            "x": 53.0,
+            "y": 26.5
+          },
+          "title": "Measure drift"
+        },
+        "31": {
+          "child": null,
+          "color": null,
+          "id": 31,
+          "number": "A12",
+          "pos": {
+            "x": 60.0,
+            "y": 0.0
+          },
+          "price": null,
+          "size": {
+            "x": 53.0,
+            "y": 26.5
+          },
+          "title": "Adjust oscillator"
+        }
+      },
+      "id": 26,
+      "junctions": {},
+      "notation": "idef0",
+      "parent_block": 10,
+      "state": "working"
+    }
+  },
+  "extensions": {},
+  "features": {
+    "optional": [],
+    "required": [
+      "abc.costs",
+      "appearance.colors",
+      "idef0",
+      "idef0.calls",
+      "idef0.decomposition",
+      "idef0.tunnels"
+    ]
+  },
+  "format": "erlu",
+  "format_version": {
+    "major": 1,
+    "minor": 0
+  },
+  "id_sequence": 43,
+  "meta": {
+    "author": "",
+    "context": "",
+    "currency": "$",
+    "currency_placement": "1?",
+    "date": "",
+    "footer_node_override": "",
+    "footer_number_override": "",
+    "footer_title_override": "",
+    "initials": "",
+    "model_abbreviation": "CLK",
+    "notes": "",
+    "number": "",
+    "organization": "",
+    "page_size": "A4",
+    "portrait": false,
+    "project": "",
+    "purpose": "Describe time signal generation",
+    "reader": "",
+    "reader_date": "",
+    "revision": "",
+    "time_unit": "days",
+    "title": "Signal distribution",
+    "used_at": "",
+    "viewpoint": "System designer",
+    "with_footer": true,
+    "with_header": true
+  },
+  "root": 1
+}

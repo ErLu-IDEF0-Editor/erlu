@@ -636,10 +636,69 @@ pub fn scene(doc: &Document, d: Id, dark: bool, page: Option<usize>) -> Scene {
         ));
     }
     let diagram = &doc.diagrams[&d];
+    let codes = crate::icom::codes(doc, diagram);
     let mut captions = Vec::new();
+    let mut icom_labels = Vec::<(Point, f64)>::new();
+    let mut icom_marks = Vec::new();
     for a in diagram.arrows.values() {
         let color = a.color.as_deref().unwrap_or(fg);
         let path = route(doc, d, a);
+        if let Some(i) = &a.interface
+            && !i.stub
+            && a.call_ref.is_none()
+            && let Some(code) = codes.get(&(i.parent_arrow, i.port as u8))
+        {
+            for ep in [&a.from, &a.to] {
+                if let Anchor::Boundary { port, .. } = ep.anchor
+                    && !ep.tunneled
+                    && let Some(pos) = doc.endpoint(d, ep)
+                {
+                    let offset = match port {
+                        Port::Input => Point::new(5., 3.),
+                        Port::Output => Point::new(-5., 3.),
+                        Port::Control => Point::new(4., 4.),
+                        Port::Mechanism => Point::new(4., -2.),
+                    };
+                    let (lo, hi) = doc.content();
+                    let width = text_extent(code, 2.8).x / 2.;
+                    let mut at = pos + offset;
+                    at.x = at.x.clamp(lo.x + width + 0.5, hi.x - width - 0.5);
+                    at.y = at.y.clamp(lo.y + 2., hi.y - 2.);
+                    let preferred = at;
+                    // Boundary anchors can coincide even when their parent ports are distinct.
+                    // Look for the nearest free label position along this side of the sheet.
+                    let vertical_side = matches!(port, Port::Input | Port::Output);
+                    let step = if vertical_side { 3.8 } else { 2. * width + 1. };
+                    for offset in (0..=icom_labels.len()).flat_map(|n| [n as f64, -(n as f64)]) {
+                        let mut candidate = preferred;
+                        if vertical_side {
+                            candidate.y += offset * step;
+                        } else {
+                            candidate.x += offset * step;
+                        }
+                        if candidate.x - width < lo.x
+                            || candidate.x + width > hi.x
+                            || candidate.y - 1.8 < lo.y
+                            || candidate.y + 1.8 > hi.y
+                        {
+                            continue;
+                        }
+                        if icom_labels.iter().all(|(p, w)| {
+                            (candidate.x - p.x).abs() >= width + w + 0.5
+                                || (candidate.y - p.y).abs() >= 3.6
+                        }) {
+                            at = candidate;
+                            break;
+                        }
+                    }
+                    if at != preferred {
+                        icom_marks.push(line(vec![pos, at], color, 0.18));
+                    }
+                    icom_labels.push((at, width));
+                    icom_marks.push(text(at, code, 2.8, color, true));
+                }
+            }
+        }
         let mut arrow_line = line(path.clone(), color, 0.35);
         if let Primitive::Line { dashed, .. } = &mut arrow_line {
             *dashed = a.call_ref.is_some();
@@ -757,6 +816,7 @@ pub fn scene(doc: &Document, d: Id, dark: bool, page: Option<usize>) -> Scene {
         }
     }
     p.extend(captions);
+    p.extend(icom_marks);
     for j in diagram.junctions.values() {
         p.push(Primitive::Circle {
             pos: j.pos,

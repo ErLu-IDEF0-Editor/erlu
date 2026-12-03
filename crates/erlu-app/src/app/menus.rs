@@ -3,9 +3,11 @@ use super::*;
 impl ErluApp {
     pub(super) fn menu(&mut self, ui: &mut egui::Ui, snapshot: &Engine) {
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button(self.ui_text("File"), |ui| {
+            let file_menu=ui.menu_button(self.ui_text("File"), |ui| {
                 for (label,action) in [("New",0),("Open…",1),("Save",2),("Save As…",3),("Export to PDF…",4),("Export to Markdown…",5),("Export to SVG…",6)] {
-                    if ui.button(self.ui_text(label)).clicked() {
+                    let button=ui.button(self.ui_text(label));
+                    if action==4 { ui_target("menu.export.pdf",&button,None); }
+                    if button.clicked() {
                         ui.close();
                         match action {
                             0=>self.request(Pending::New), 1=>self.request(Pending::Open),
@@ -15,9 +17,16 @@ impl ErluApp {
                     }
                 }
             });
+            ui_target("menu.file",&file_menu.response,None);
             let edit_menu=ui.menu_button(self.ui_text("Edit"), |ui| {
                 for (label,command) in [("Undo",Command::Undo{}),("Redo",Command::Redo{}),("Delete",Command::ObjectsDelete{ids:snapshot.view.selection.iter().copied().collect()})] {
                     if ui.button(self.ui_text(label)).clicked() {self.execute(command);ui.close();}
+                }
+                let block=snapshot.view.selection.first().copied().filter(|id|snapshot.view.selection.len()==1 && snapshot.document.block(*id).is_some() && snapshot.view.diagram!=snapshot.document.root && snapshot.document.diagrams[&snapshot.view.diagram].supplement.is_none());
+                let move_button=ui.add_enabled(block.is_some(),egui::Button::new(self.ui_text("Move function…")));
+                ui_target("menu.transfer",&move_button,None);
+                if move_button.clicked() && let Some(block)=block {
+                    self.dialogs.transfer=Some(transfer::TransferDialog{block,destination:None,report:None});ui.close();
                 }
                 if ui.button(self.ui_text("Swap numbers…")).clicked() {self.dialogs.swap=true;ui.close();}
                 if ui.button(self.ui_text("Call Mechanism add")).clicked() {self.dialogs.call=true;ui.close();}
@@ -43,9 +52,11 @@ impl ErluApp {
                 }
             });
             ui_target("menu.edit",&edit_menu.response,None);
-            ui.menu_button(self.ui_text("Tools"), |ui| {
-                if ui.button(self.ui_text("Validation")).clicked() {
-                    if let Some(r)=self.execute(Command::Validate{}) {self.dialogs.report_export=None;self.dialogs.report_confirm=None;self.dialogs.report=Some(self.validation_report(&r.result,snapshot));}
+            let tools_menu=ui.menu_button(self.ui_text("Tools"), |ui| {
+                let button=ui.button(self.ui_text("Validation"));
+                ui_target("menu.validate",&button,None);
+                if button.clicked() {
+                    self.dialogs.validation=Some((snapshot.revision,validation::validate(&snapshot.document)));
                     ui.close();
                 }
                 if ui.button(self.ui_text("Calculate Prices")).clicked() {
@@ -54,6 +65,7 @@ impl ErluApp {
                 }
                 if ui.button(self.ui_text("Node tree…")).clicked() {self.dialogs.tree=true;ui.close();}
             });
+            ui_target("menu.tools",&tools_menu.response,None);
             let view_menu=ui.menu_button(self.ui_text("View"), |ui| {
                 for (label,zoom) in [("Fit",1.),("Scale +",snapshot.view.zoom*1.1),("Scale -",snapshot.view.zoom/1.1)] {
                     if ui.button(self.ui_text(label)).clicked() {
@@ -205,66 +217,6 @@ impl ErluApp {
                 ui.label(format!("{}{}",if snapshot.dirty(){"● "}else{""},snapshot.document.meta.title));
             });
         });
-    }
-    fn validation_report(&self, result: &Value, snapshot: &Engine) -> String {
-        let mut report = String::new();
-        for (severity, title) in [("error", "Errors:"), ("warning", "Warnings:")] {
-            report.push_str(&self.tr(title));
-            report.push('\n');
-            let mut count = 0;
-            if let Some(items) = result.as_array() {
-                for item in items.iter().filter(|v| v["severity"] == severity) {
-                    count += 1;
-                    let code = item["code"].as_str().unwrap_or("");
-                    let message = match code {
-                        "context_block_count" => "The context diagram should contain one block",
-                        "model_name" => "Provide the full model name",
-                        "model_abbreviation" => "Provide the model name abbreviation",
-                        "model_purpose" => "Provide the model purpose statement",
-                        "model_viewpoint" => "Provide the model viewpoint statement",
-                        "node_numbering" => {
-                            "Use A0 for the context box and consecutive child node numbers formed by appending 1–9 to the parent node"
-                        }
-                        "decomposition_block_count" => "A decomposition should contain 2–9 blocks",
-                        "incomplete_interface" => "Decomposition has unconnected interface circles",
-                        "block_name" => "Provide a meaningful function name",
-                        "missing_control" => "At least one control is required",
-                        "missing_output" => "At least one output is required",
-                        "identical_input_output" => "Input and output share the same label",
-                        "black_box" => "All connected endpoints are tunneled",
-                        "unrelated_block" => "No direct relation to other decomposition blocks",
-                        "cost_mismatch" => "Subprocess cost exceeds parent cost",
-                        "duplicate_arrow" => {
-                            "The same labelled arrow enters a block more than once"
-                        }
-                        _ => item["message"].as_str().unwrap_or(""),
-                    };
-                    let reference = item["reference"]
-                        .as_str()
-                        .map(|r| format!(" [{}; {r}]", item["source"].as_str().unwrap_or("")))
-                        .unwrap_or_else(|| " [erlu]".into());
-                    let node = item["diagram"]
-                        .as_u64()
-                        .map(|id| snapshot.document.node(id))
-                        .unwrap_or_default();
-                    let object = item["object"]
-                        .as_u64()
-                        .and_then(|id| snapshot.document.block(id))
-                        .map(|b| format!(" — {} {}", b.number, b.title))
-                        .unwrap_or_default();
-                    report.push_str(&format!(
-                        "{count}. {} ({node}{object}){reference}\n",
-                        self.tr(message)
-                    ));
-                }
-            }
-            if count == 0 {
-                report.push_str(&self.tr("None."));
-                report.push('\n');
-            }
-            report.push('\n');
-        }
-        report
     }
     fn plugin_menu_action(&mut self, ui: &mut egui::Ui, spec: &ActionSpec, submenu: Option<&str>) {
         let description = self.tr(&spec.description);
@@ -438,6 +390,7 @@ impl ErluApp {
             || self.dialogs.metadata.is_some()
             || self.dialogs.block.is_some()
             || self.dialogs.arrow.is_some()
+            || self.dialogs.validation.is_some()
             || self.dialogs.report.is_some()
             || self.dialogs.versions.is_some()
             || self.dialogs.tree
@@ -446,6 +399,7 @@ impl ErluApp {
             || self.dialogs.export
             || self.dialogs.colors
             || self.dialogs.call
+            || self.dialogs.transfer.is_some()
             || self.dialogs.swap
             || self.dialogs.plugin.is_some()
             || self.pending.is_some()

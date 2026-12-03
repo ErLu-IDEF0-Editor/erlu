@@ -10,6 +10,7 @@ It is intended for analysts, engineers, and architects who use IDEF0 to understa
 
 ## Features
 
+- **Experimental import of `.bp1` and `.rsf`.** Choose **File → Open** to preview an IDEF0 model from a supported BPwin/erwin Process Modeler file or Ramus project. BP1 has been tested on selected `0x46` files. Review the import changes before saving a new `.idef0` document. Import runs locally in ErLu. [BP1 scope](docs/bp1-import-plan.md) · [Ramus fixtures and coverage](crates/erlu-core/tests/fixtures/ramus/README.md)
 - **IDEF0 modeling:** function blocks, orthogonal arrows, branches, decomposition, inherited interfaces, tunnels, and function references.
 - **Document-wide history:** undo and redo survive navigation between diagrams and cover changes made through the UI, AI, and plugins.
 - **Version history:** use **Edit → Versions** to save named model snapshots, compare diagrams, and restore a version as an undoable edit.

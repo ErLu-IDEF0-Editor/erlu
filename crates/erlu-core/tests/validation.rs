@@ -469,3 +469,33 @@ fn deleting_arrows_does_not_rewrite_legacy_node_numbers() {
     call(&mut e, "objects_delete", json!({"ids":[id]}));
     assert_eq!(e.document.block(grandchildren[0]).unwrap().number, "A1.1");
 }
+
+#[test]
+fn release_two_examples_report_the_exact_arrow_through_validate() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/validation");
+    let load = |name: &str| {
+        Engine::from_file(&std::fs::read_to_string(dir.join(format!("{name}.idef0"))).unwrap())
+            .unwrap()
+    };
+    let mut valid = load("valid");
+    assert_eq!(call(&mut valid, "validate", json!({})), json!([]));
+    for (code, sheet, arrow, source) in [
+        ("missing_child_interface", 1, 5, "ISO/IEC/IEEE 31320-1:2012"),
+        ("interface_tunnel_mismatch", 6, 7, "erlu"),
+        ("icom_parent_role", 6, 7, "erlu"),
+        ("invalid_call_mechanism", 6, 15, "erlu"),
+    ] {
+        let mut example = load(code);
+        let before = example.serialize_document();
+        let result = call(&mut example, "validate", json!({}));
+        let diagnostics = result.as_array().unwrap();
+        assert_eq!(diagnostics.len(), 1, "{code}: {result}");
+        let d = &diagnostics[0];
+        assert_eq!(d["code"], code);
+        assert_eq!(d["diagram"], sheet);
+        assert_eq!(d["object"], arrow);
+        assert_eq!(d["severity"], "error");
+        assert_eq!(d["source"], source);
+        assert_eq!(example.serialize_document(), before);
+    }
+}

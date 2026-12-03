@@ -67,3 +67,8 @@ are not part of the document. UI locale never changes serialized enum values.
 Model metadata includes descriptive `model_abbreviation`, `purpose` and `viewpoint`
 strings in addition to `title`. Older files may omit these fields. Semantic
 [validation](validation.md) diagnoses missing statements without rejecting the file.
+
+
+### Explicit tunnel reference
+
+An ordinary arrow with a tunneled boundary may store `tunnel_parent`, the stable ID of an arrow attached to an ancestor block beyond the immediate parent. The ancestor attachment must be tunneled and have the corresponding incoming/outgoing direction. `tunnel_link` sets the reference or clears it with `parent: null`. An omitted field preserves the existing local tunnel semantics. Broken references are reported on the referring arrow. A normal direct parent interface continues to use `interface.parent_arrow`.

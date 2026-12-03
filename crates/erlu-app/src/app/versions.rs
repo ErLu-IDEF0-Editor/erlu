@@ -4,6 +4,7 @@ use std::ops::RangeInclusive;
 
 pub(super) struct VersionDialog {
     name: String,
+    review_edit: Option<(String, String, bool)>,
     before: Option<Id>,
     after: Option<Id>,
     diagram: Id,
@@ -45,6 +46,7 @@ impl VersionDialog {
     pub(super) fn new(engine: &Engine) -> Self {
         Self {
             name: String::new(),
+            review_edit: None,
             before: engine.document.versions.last_key_value().map(|(&id, _)| id),
             after: None,
             diagram: engine.view.diagram,
@@ -64,11 +66,180 @@ impl VersionDialog {
 }
 
 impl ErluApp {
+    fn pick_review_comments(&self) {
+        let tx = self.tx.clone();
+        #[cfg(not(target_arch = "wasm32"))]
+        std::thread::spawn(move || {
+            if let Some(path) = rfd::FileDialog::new()
+                .add_filter("JSON", &["json"])
+                .pick_file()
+            {
+                let event = std::fs::read_to_string(path)
+                    .map(FileEvent::ReviewComments)
+                    .unwrap_or_else(|e| FileEvent::Error(e.to_string()));
+                let _ = tx.send(event);
+            }
+        });
+        #[cfg(target_arch = "wasm32")]
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Some(file) = rfd::AsyncFileDialog::new()
+                .add_filter("JSON", &["json"])
+                .pick_file()
+                .await
+            {
+                let event = String::from_utf8(file.read().await)
+                    .map(FileEvent::ReviewComments)
+                    .unwrap_or_else(|e| FileEvent::Error(e.to_string()));
+                let _ = tx.send(event);
+            }
+        });
+    }
+
+    pub(super) fn import_review_comments(&mut self, text: &str) {
+        let (revision, result) = {
+            let state = self.shared.lock().unwrap();
+            (state.revision, review::import(&state.document, text))
+        };
+        match result {
+            Ok((count, cmd)) => {
+                if let Some(c) = cmd
+                    && self.execute_at(c, revision).is_none()
+                {
+                    return;
+                }
+                self.status = format!("{}: {count}", self.tr("New comments"));
+            }
+            Err(e) => self.status = e.to_string(),
+        }
+    }
+
+    fn author_comments(
+        &mut self,
+        ui: &mut egui::Ui,
+        engine: &Engine,
+        dialog: &mut VersionDialog,
+    ) -> bool {
+        let doc = &engine.document;
+        let records = match review::threads(doc) {
+            Ok(records) => records,
+            Err(e) => {
+                ui.label(e.to_string());
+                return false;
+            }
+        };
+        let mut navigate = false;
+        for (id, thread) in records {
+            let c = &thread.comment;
+            let title = format!(
+                "{} · #{} · {}",
+                doc.version(thread.version_id)
+                    .map(|v| v.name.as_str())
+                    .unwrap_or("?"),
+                c.object_id,
+                c.text
+            );
+            ui.push_id(&id, |ui| {
+                ui.label(title);
+                ui.label(self.tr(if thread.resolved {
+                    "Resolved"
+                } else {
+                    "Open comment"
+                }));
+                if !thread.reply.is_empty() {
+                    ui.label(&thread.reply);
+                }
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(self.tr("Compare with original")).clicked() {
+                        dialog.before = Some(thread.version_id);
+                        dialog.after = None;
+                        dialog.diagram = c.diagram_id;
+                        dialog.reset_view();
+                    }
+                    if let Some(diagram) = c.location(doc)
+                        && ui.button(self.tr("Show on diagram")).clicked()
+                    {
+                        self.execute(Command::Navigate { diagram });
+                        if c.object_kind != review::Target::Diagram {
+                            self.select(vec![c.object_id]);
+                        }
+                        navigate = true;
+                    }
+                    let control = ui.button(self.tr("Author response"));
+                    ui_target(&format!("review.edit.{id}"), &control, None);
+                    if control.clicked() {
+                        dialog.review_edit =
+                            Some((id.clone(), thread.reply.clone(), thread.resolved));
+                    }
+                });
+                if let Some((editing, text, resolved)) = &mut dialog.review_edit
+                    && editing == &id
+                {
+                    let edit = ui.text_edit_multiline(text);
+                    ui_target(&format!("review.reply.{id}"), &edit, None);
+                    let toggle = ui.checkbox(resolved, self.tr("Resolved"));
+                    ui_target(&format!("review.resolved.{id}"), &toggle, None);
+                    let control = ui.button(self.tr("Save response"));
+                    ui_target(&format!("review.save.{id}"), &control, None);
+                    if control.clicked() {
+                        match review::respond(doc, &id, text, *resolved) {
+                            Ok(c) => {
+                                if self.execute_at(c, engine.revision).is_some() {
+                                    dialog.review_edit = None;
+                                }
+                            }
+                            Err(e) => self.status = e.to_string(),
+                        }
+                    }
+                }
+                ui.separator();
+            });
+        }
+        navigate
+    }
+
+    fn export_review(&mut self, engine: &Engine, version: Id) {
+        // Legacy named snapshots predate the review namespace. Record identity
+        // through the normal transaction so saving persists it in the author file.
+        let mut legacy;
+        let doc = if engine.document.extensions.contains_key(review::NAMESPACE) {
+            &engine.document
+        } else {
+            let identity = review::new_identity();
+            if self
+                .execute_at(
+                    Command::ExtensionSet {
+                        namespace: review::NAMESPACE.into(),
+                        version: 1,
+                        data: identity.clone(),
+                    },
+                    engine.revision,
+                )
+                .is_none()
+            {
+                return;
+            }
+            legacy = engine.document.clone();
+            legacy.extensions.insert(
+                review::NAMESPACE.into(),
+                json!({"version":1,"data":identity}),
+            );
+            &legacy
+        };
+        let result = review::package(doc, version, &self.language);
+        match result {
+            Ok(html) => {
+                self.save_report(format!("review-{version}.html"), "text/html".into(), &html)
+            }
+            Err(e) => self.status = e.to_string(),
+        }
+    }
+
     pub(super) fn version_dialog(&mut self, ctx: &egui::Context, engine: &Engine) {
         let Some(mut dialog) = self.dialogs.versions.take() else {
             return;
         };
         let mut open = true;
+        let mut navigate = false;
         let available = ctx.content_rect().size();
         #[cfg(not(target_arch = "wasm32"))]
         let title = if dialog.git.is_some() {
@@ -133,6 +304,22 @@ impl ErluApp {
                     return;
                 }
 
+                let control = ui.button(self.tr("Import review comments…"));
+                ui_target("review.import", &control, None);
+                if control.clicked() {
+                    self.pick_review_comments();
+                }
+                if document
+                    .extensions
+                    .get(review::NAMESPACE)
+                    .and_then(|ext| ext["data"].get("threads"))
+                    .is_some()
+                {
+                    let panel = ui.collapsing(self.tr("Review comments"), |ui| {
+                        navigate = self.author_comments(ui, engine, &mut dialog);
+                    });
+                    ui_target("review.panel", &panel.header_response, None);
+                }
                 let before = dialog
                     .before
                     .filter(|id| document.versions.contains_key(id))
@@ -190,6 +377,12 @@ impl ErluApp {
                     }
                 });
 
+                let export_label = self.ui_text("Export baseline for review…");
+                let control = ui.button(export_label);
+                ui_target("review.export", &control, None);
+                if control.clicked() {
+                    self.export_review(engine, before);
+                }
                 if dialog.confirm_restore {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(self.ui_text("Replace the current model with this version?"));
@@ -227,7 +420,7 @@ impl ErluApp {
                     },
                 );
             });
-        if open {
+        if open && !navigate {
             self.dialogs.versions = Some(dialog);
         }
     }

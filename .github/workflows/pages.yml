@@ -39,6 +39,8 @@ jobs:
         run: |
           install -Dm644 web/dfd-redirect.html dist/web/dfd/index.html
           cp dist/web/dfd/index.html dist/web/dfd/editor.html
+      - name: Install PDF text extraction for browser acceptance
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - name: Install Chromium and Firefox
         run: npx playwright install --with-deps chromium firefox
         working-directory: web

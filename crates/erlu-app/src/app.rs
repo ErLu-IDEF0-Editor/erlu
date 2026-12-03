@@ -3,8 +3,10 @@ mod dialogs;
 #[cfg(not(target_arch = "wasm32"))]
 mod git_history;
 mod menus;
+mod ramus_import;
 #[cfg(target_os = "linux")]
 mod system_theme;
+mod transfer;
 mod versions;
 
 use eframe::egui::{self, Color32, Key, PointerButton, Pos2, Rect, Stroke, Vec2};
@@ -85,6 +87,9 @@ enum Pending {
     Close,
 }
 enum FileEvent {
+    ReviewComments(String),
+    Ramus(Box<ramus::Project>),
+    Bp1(Box<ramus::Import>),
     Opened(String, String),
     Saved(u64, String),
     Error(String),
@@ -107,6 +112,7 @@ struct Dialogs {
     tab: usize,
     block: Option<Block>,
     arrow: Option<Arrow>,
+    validation: Option<(u64, Vec<validation::Diagnostic>)>,
     report: Option<String>,
     report_export: Option<(String, String)>,
     report_confirm: Option<PluginConfirmation>,
@@ -122,6 +128,7 @@ struct Dialogs {
     color: [u8; 3],
     call: bool,
     call_ref: Option<Id>,
+    transfer: Option<transfer::TransferDialog>,
     swap: bool,
     swap_pair: [Option<Id>; 2],
 }
@@ -129,6 +136,7 @@ pub struct ErluApp {
     pub shared: SharedEngine,
     dialogs: Dialogs,
     pending: Option<Pending>,
+    ramus: Option<ramus_import::Preview>,
     drag: Option<Drag>,
     drag_revision: u64,
     canvas_diagram: Id,
@@ -225,6 +233,7 @@ impl ErluApp {
                 ..Default::default()
             },
             pending: None,
+            ramus: None,
             drag: None,
             drag_revision: 0,
             canvas_diagram: 0,
@@ -341,35 +350,28 @@ impl ErluApp {
         std::thread::spawn(move || {
             if let Some(path) = rfd::FileDialog::new()
                 .set_title(ctx_name)
-                .add_filter("IDEF0", &["idef0", "json"])
+                .add_filter("IDEF0 / Ramus / BP1", &["idef0", "json", "rsf", "bp1"])
                 .pick_file()
             {
-                match std::fs::read_to_string(&path) {
-                    Ok(text) => {
-                        let _ = tx.send(FileEvent::Opened(text, path.to_string_lossy().into()));
-                    }
-                    Err(e) => {
-                        let _ = tx.send(FileEvent::Error(e.to_string()));
-                    }
-                }
+                let event = ramus_import::file_event(
+                    path.to_string_lossy().into(),
+                    std::fs::read(&path).map_err(|e| e.to_string()),
+                );
+                let _ = tx.send(event);
             }
         });
         #[cfg(target_arch = "wasm32")]
         wasm_bindgen_futures::spawn_local(async move {
             if let Some(file) = rfd::AsyncFileDialog::new()
                 .set_title(ctx_name)
-                .add_filter("IDEF0", &["idef0", "json"])
+                .add_filter("IDEF0 / Ramus / BP1", &["idef0", "json", "rsf", "bp1"])
                 .pick_file()
                 .await
             {
-                match String::from_utf8(file.read().await) {
-                    Ok(text) => {
-                        let _ = tx.send(FileEvent::Opened(text, file.file_name()));
-                    }
-                    Err(e) => {
-                        let _ = tx.send(FileEvent::Error(e.to_string()));
-                    }
-                }
+                let _ = tx.send(ramus_import::file_event(
+                    file.file_name(),
+                    Ok(file.read().await),
+                ));
             }
         });
     }
@@ -525,30 +527,20 @@ impl eframe::App for ErluApp {
             let tx = self.tx.clone();
             #[cfg(not(target_arch = "wasm32"))]
             std::thread::spawn(move || {
-                let result = file
-                    .bytes()
-                    .and_then(|bytes| String::from_utf8(bytes).map_err(|e| e.to_string()));
-                let event = match result {
-                    Ok(content) => FileEvent::Opened(content, name),
-                    Err(e) => FileEvent::Error(e),
-                };
+                let event = ramus_import::file_event(name, file.bytes());
                 let _ = tx.send(event);
             });
             #[cfg(target_arch = "wasm32")]
             wasm_bindgen_futures::spawn_local(async move {
-                let result = file
-                    .bytes_async()
-                    .await
-                    .and_then(|bytes| String::from_utf8(bytes).map_err(|e| e.to_string()));
-                let event = match result {
-                    Ok(content) => FileEvent::Opened(content, name),
-                    Err(e) => FileEvent::Error(e),
-                };
+                let event = ramus_import::file_event(name, file.bytes_async().await);
                 let _ = tx.send(event);
             });
         }
         while let Ok(event) = self.rx.try_recv() {
             match event {
+                FileEvent::ReviewComments(text) => self.import_review_comments(&text),
+                FileEvent::Bp1(import) => self.preview_bp1(*import),
+                FileEvent::Ramus(project) => self.preview_ramus(project),
                 FileEvent::Opened(text, name) => self.request(Pending::Loaded(text, name)),
                 FileEvent::Saved(revision, name) => {
                     let result = self.shared.lock().unwrap().mark_saved(revision);
@@ -584,6 +576,7 @@ impl eframe::App for ErluApp {
             self.dialogs.block = None;
             self.dialogs.arrow = None;
             self.dialogs.report = None;
+            self.dialogs.validation = None;
             self.dialogs.plugin = None;
             self.dialogs.export = false;
             self.dialogs.colors = false;
@@ -641,10 +634,11 @@ impl eframe::App for ErluApp {
                         "RMB: add block. LMB on port: arrow. Double-click block: rename. MMB: block — one level down; elsewhere — one level up.",
                     ));
                 } else if !self.status.is_empty() {
-                    ui.colored_label(
+                    let status = ui.colored_label(
                         Color32::from_rgb(200, 100, 60),
                         localization::display_text(&self.status),
                     );
+                    ui_target("document.status", &status, Some(&self.status));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(format!("{:.0}%", s.view.zoom * 100.));
@@ -653,6 +647,7 @@ impl eframe::App for ErluApp {
         });
         egui::CentralPanel::default().show(ui, |ui| self.canvas(ui, &s));
         self.dialogs(&ctx, &s);
+        self.ramus_dialog(&ctx);
         self.version_dialog(&ctx, &s);
         ctx.request_repaint_after(std::time::Duration::from_millis(150));
     }

@@ -1,7 +1,99 @@
 use super::*;
 
+fn diagnostic_message(d: &validation::Diagnostic) -> &str {
+    match d.code.as_str() {
+        "context_block_count" => "The context diagram should contain one block",
+        "model_name" => "Provide the full model name",
+        "model_abbreviation" => "Provide the model name abbreviation",
+        "model_purpose" => "Provide the model purpose statement",
+        "model_viewpoint" => "Provide the model viewpoint statement",
+        "node_numbering" => {
+            "Use A0 for the context box and consecutive child node numbers formed by appending 1–9 to the parent node"
+        }
+        "decomposition_block_count" => "A decomposition should contain 2–9 blocks",
+        "incomplete_interface" => "Decomposition has unconnected interface circles",
+        "block_name" => "Provide a meaningful function name",
+        "missing_control" => "At least one control is required",
+        "missing_output" => "At least one output is required",
+        "identical_input_output" => "Input and output share the same label",
+        "black_box" => "All connected endpoints are tunneled",
+        "unrelated_block" => "No direct relation to other decomposition blocks",
+        "cost_mismatch" => "Subprocess cost exceeds parent cost",
+        "duplicate_arrow" => "The same labelled arrow enters a block more than once",
+        _ => &d.message,
+    }
+}
+
 impl ErluApp {
+    fn validation_window(&mut self, ctx: &egui::Context, s: &Engine) {
+        let Some((revision, mut items)) = self.dialogs.validation.take() else {
+            return;
+        };
+        if revision != s.revision {
+            items = validation::validate(&s.document);
+        }
+        let mut open = true;
+        let mut target = None;
+        egui::Window::new(self.ui_text("Validation"))
+            .open(&mut open)
+            .default_width(530.)
+            .vscroll(true)
+            .show(ctx, |ui| {
+                for (severity, heading) in [("error", "Errors:"), ("warning", "Warnings:")] {
+                    ui.strong(self.ui_text(heading));
+                    let mut rows = items.iter().filter(|d| d.severity == severity).peekable();
+                    if rows.peek().is_none() {
+                        let none = ui.label(self.ui_text("None."));
+                        ui_target(&format!("validation.empty.{severity}"), &none, None);
+                    }
+                    for d in rows {
+                        let mut location = s.document.node(d.diagram);
+                        if let Some(id) = d.object {
+                            location.push_str(&format!(" · #{id}"));
+                            let sheet = &s.document.diagrams[&d.diagram];
+                            if let Some(block) = sheet.blocks.get(&id) {
+                                location.push_str(&format!(" {} {}", block.number, block.title));
+                            } else if let Some(arrow) = sheet.arrows.get(&id) {
+                                location.push_str(&format!(" {}", arrow.label));
+                            }
+                        }
+                        let link =
+                            ui.link(format!("{} — {location}", self.tr(diagnostic_message(d))));
+                        let object = d
+                            .object
+                            .map(|id| id.to_string())
+                            .unwrap_or_else(|| "sheet".into());
+                        ui_target(
+                            &format!("validation.{}.{}.{object}", d.code, d.diagram),
+                            &link,
+                            None,
+                        );
+                        if link.clicked() {
+                            target = Some((d.diagram, d.object));
+                        }
+                        ui.small(format!(
+                            "{} · {}{}",
+                            d.code,
+                            d.source,
+                            d.reference
+                                .as_ref()
+                                .map(|r| format!(" · {r}"))
+                                .unwrap_or_default()
+                        ));
+                    }
+                }
+            });
+        if let Some((diagram, object)) = target {
+            self.execute(Command::Navigate { diagram });
+            self.execute(Command::ViewFit {});
+            self.select(object.into_iter().collect());
+        } else if open {
+            self.dialogs.validation = Some((s.revision, items));
+        }
+    }
     pub(super) fn dialogs(&mut self, ctx: &egui::Context, s: &Engine) {
+        self.validation_window(ctx, s);
+        self.transfer_dialog(ctx, s);
         if let Some(mut form) = self.dialogs.plugin.take() {
             let mut keep = true;
             egui::Window::new(self.ui_text(&form.spec.description))
@@ -348,10 +440,14 @@ impl ErluApp {
                         ui.label(&arrow.label);
                     }
                     ui.checkbox(&mut arrow.label_hidden, self.ui_text("Hide label"));
-                    ui.checkbox(&mut arrow.from.tunneled, self.ui_text("Tunnel source"));
+                    let tunnel =
+                        ui.checkbox(&mut arrow.from.tunneled, self.ui_text("Tunnel source"));
+                    ui_target("arrow.tunnel.from", &tunnel, None);
                     ui.checkbox(&mut arrow.to.tunneled, self.ui_text("Tunnel target"));
                     ui.horizontal(|ui| {
-                        if ui.button(self.ui_text("OK")).clicked() {
+                        let ok = ui.button(self.ui_text("OK"));
+                        ui_target("arrow.apply", &ok, None);
+                        if ok.clicked() {
                             self.execute(Command::ArrowUpdate {
                                 id: arrow.id,
                                 from: Some(arrow.from.clone()),
@@ -507,7 +603,9 @@ impl ErluApp {
                         let label = self.ui_text("Force light theme");
                         ui.checkbox(&mut self.dialogs.light, label);
                     }
-                    if ui.button(self.ui_text("Export")).clicked() {
+                    let export = ui.button(self.ui_text("Export"));
+                    ui_target("export.pdf.save", &export, None);
+                    if export.clicked() {
                         self.export("pdf");
                         self.dialogs.export = false;
                     }

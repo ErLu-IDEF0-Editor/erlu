@@ -1,0 +1,119 @@
+{
+  "10": {
+    "name": "Infrastructure",
+    "items": {}
+  },
+  "11": {
+    "name": "Constructions",
+    "items": {}
+  },
+  "12": {
+    "name": "Technics",
+    "items": {}
+  },
+  "13": {
+    "name": "Software",
+    "items": {}
+  },
+  "14": {
+    "name": "Resources",
+    "items": {}
+  },
+  "15": {
+    "name": "Manpower",
+    "items": {
+      "18": "Strategic committee",
+      "19": "Marketing department",
+      "20": "Economical department",
+      "21": "Finance department",
+      "22": "Bookkeeping department",
+      "23": "Department of purchases",
+      "24": "Industrial staff",
+      "25": "Transport service",
+      "26": "Repair team",
+      "27": "Power service",
+      "28": "Building group",
+      "29": "Protection service",
+      "30": "Department of sales"
+    }
+  },
+  "16": {
+    "name": "Technical resources",
+    "items": {
+      "31": "Means of transport",
+      "32": "The industrial equipment",
+      "34": "The power equipment"
+    }
+  },
+  "17": {
+    "name": "Material resources",
+    "items": {}
+  },
+  "18": {
+    "name": "Financial streams",
+    "items": {
+      "35": "Entering cash flow",
+      "36": "Leaving cash flow"
+    }
+  },
+  "19": {
+    "name": "Information",
+    "items": {}
+  },
+  "20": {
+    "name": "Documents",
+    "items": {
+      "37": "The external",
+      "38": "Regulatory legal documents",
+      "39": "Accounts on payment",
+      "40": "The internal",
+      "41": "Strategic program of activity",
+      "42": "Production plans",
+      "43": "The plan of production strategic business unit №1",
+      "44": "The plan of production strategic business unit №2",
+      "45": "The plan of production strategic business unit №3",
+      "46": "Primary documentation",
+      "47": "Accompanying notes",
+      "48": "Production targets",
+      "49": "Demands for maintenance",
+      "50": "Demands for material resources",
+      "51": "Demands for carriages",
+      "52": "Demands for repair of the industrial equipment",
+      "53": "Demands for repair of the power equipment",
+      "54": "Demands for repair of buildings",
+      "55": "Demands for reception of credits",
+      "56": "Plan of purchases",
+      "57": "Plan of sales",
+      "58": "Bookkeeping reports",
+      "59": "Tax reports",
+      "60": "Plan of indirect expenses",
+      "61": "Financial reports",
+      "62": "Administrative reports",
+      "63": "Financial plan",
+      "64": "Accounts for payment",
+      "65": "Enterprise charter",
+      "66": "Decisions of proprietors",
+      "67": "Results of marketing researches",
+      "68": "Internal standards",
+      "69": "Technological standards",
+      "70": "Regulations of processes"
+    }
+  },
+  "21": {
+    "name": "Electronic information sources",
+    "items": {
+      "72": "Data about correction of plans",
+      "73": "Model of processes",
+      "74": "Coding and classification system",
+      "75": "System of a regulation of processes and procedures",
+      "76": "Data about an actual cash flow"
+    }
+  },
+  "22": {
+    "name": "The information in any form",
+    "items": {
+      "77": "Data about crediting conditions",
+      "78": "Data about market parametres"
+    }
+  }
+}

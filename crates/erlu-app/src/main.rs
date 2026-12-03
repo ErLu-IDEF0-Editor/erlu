@@ -1,3 +1,5 @@
+#[cfg(not(target_arch = "wasm32"))]
+mod cli;
 #[cfg(target_arch = "wasm32")]
 fn main() {
     erlu_app::link_web_exports();
@@ -8,6 +10,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use erlu_core::*;
     use std::sync::{Arc, Mutex};
     let args = std::env::args().skip(1).collect::<Vec<_>>();
+    if matches!(
+        args.first().map(String::as_str),
+        Some("validate" | "export")
+    ) {
+        std::process::exit(cli::entry(&args));
+    }
     if args.first().map(String::as_str) == Some("schema") {
         println!(
             "{}",
@@ -30,12 +38,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         args.iter().find(|s| !s.starts_with('-') && *s != "mcp")
     };
-    let startup_name = file.cloned();
+    let mut ramus_project = None;
+    let mut bp1_project = None;
+    let mut startup_name = file.cloned();
     let engine = if let Some(meta) = new_meta {
         let doc = Document::with_meta(serde_json::from_str(meta)?);
         Engine::new(doc)?
     } else if let Some(path) = file {
-        Engine::new(read_document(&std::fs::read_to_string(path)?)?)?
+        if std::path::Path::new(path)
+            .extension()
+            .is_some_and(|s| s.eq_ignore_ascii_case("rsf"))
+        {
+            if args.first().is_some_and(|s| s == "mcp") {
+                return Err(
+                    "Open the Ramus project in the editor to select a model before starting MCP"
+                        .into(),
+                );
+            }
+            ramus_project = Some(Box::new(ramus::Project::read(&std::fs::read(path)?)?));
+            startup_name = None;
+            Engine::default()
+        } else if std::path::Path::new(path)
+            .extension()
+            .is_some_and(|s| s.eq_ignore_ascii_case("bp1"))
+        {
+            let import = erlu_core::bp1::import_idef0(&std::fs::read(path)?)?;
+            startup_name = None;
+            if args.first().is_some_and(|s| s == "mcp") {
+                return Err(
+                    "Open the BP1 project in the editor to review the import before starting MCP"
+                        .into(),
+                );
+            }
+            bp1_project = Some(import);
+            Engine::default()
+        } else {
+            Engine::from_file(&std::fs::read_to_string(path)?)?
+        }
     } else {
         Engine::default()
     };
@@ -65,6 +104,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         options,
         Box::new(move |cc| {
             let mut app = erlu_app::app::ErluApp::new(cc, shared.clone(), startup);
+            if let Some(project) = ramus_project {
+                app.preview_ramus(project);
+            }
+            if let Some(import) = bp1_project {
+                app.preview_bp1(import);
+            }
             if let Some(name) = &startup_name {
                 app.set_file_name(name.clone());
             }

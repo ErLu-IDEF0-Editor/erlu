@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>ErLu · IDEF0 review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172b49;font:16px/1.5 system-ui,sans-serif}header,main{padding:1.25rem clamp(1rem,3vw,3rem)}header{background:#fff;border-bottom:1px solid #cdd7e6;display:flex;gap:1rem;align-items:baseline;flex-wrap:wrap}h1,h2,p{margin:0}h1{font-size:1.4rem;overflow-wrap:anywhere}#version{color:#465b74;overflow-wrap:anywhere}main{display:grid;grid-template-columns:minmax(0,1fr) minmax(17rem,23rem);gap:2rem}label{display:block;font-weight:600;margin-bottom:.35rem}select,textarea,button{font:inherit;color:inherit;border:1px solid #8091a7;border-radius:4px;background:white;padding:.45rem .65rem}select,textarea{width:100%}textarea{resize:vertical;min-height:7rem}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}button:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #2464ab;outline-offset:2px}#add{background:#214e80;color:white;border-color:#214e80}figure{margin:1rem 0;background:#fff;border:1px solid #cdd7e6}svg{width:100%;display:block}.hit{cursor:pointer;stroke:transparent;fill:transparent}.hit.line{fill:none;stroke-width:4;pointer-events:stroke}.hit:hover,.hit.selected{stroke:#176cb7;stroke-width:1;fill:#1676bd19}.hit.line:hover,.hit.line.selected{fill:none;stroke-width:2}aside{min-width:0}aside label:not(:first-child),h2{margin-top:1.3rem}h2{font-size:1.05rem}ol{padding-left:1.4rem;overflow-wrap:anywhere}li{margin:.65rem 0}li p{white-space:pre-wrap}li button{padding:0;color:#194f8a;text-align:left;background:none;border:none;text-decoration:underline}#download{margin-top:.5rem}#status{min-height:1.5em;color:#385779}@media(max-width:760px){main{grid-template-columns:1fr;gap:.5rem}}
+#history{grid-column:1/-1;border-top:1px solid #cdd7e6;padding-top:.8rem}#history summary{cursor:pointer;padding:.45rem 0;font-weight:600}#history details{margin:.7rem 0}#history .compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:1rem}#history figure{margin:.4rem 0}#history figcaption{padding:.4rem .7rem;border-bottom:1px solid #cdd7e6}#history p{white-space:pre-wrap;overflow-wrap:anywhere}
+</style></head>
+<body><header><h1 id="title"></h1><span id="version"></span></header>
+<main><section><label for="sheet" data-label="Diagram"></label><select id="sheet"></select>
+<figure><svg id="drawing" xmlns="http://www.w3.org/2000/svg" aria-labelledby="drawing-title"><title id="drawing-title"></title></svg></figure></section>
+<aside><label for="target" data-label="Review target"></label><select id="target"></select>
+<label for="body" data-label="Comment"></label><textarea id="body" maxlength="8000"></textarea>
+<button id="add" data-label="Add comment" disabled></button>
+<h2 id="count"></h2><ol id="notes"></ol><button id="download" data-label="Download comments" disabled></button>
+<p id="status" role="status"></p></aside><section id="history" hidden><h2 data-label="Previous comments"></h2></section></main>
+<script type="application/json" id="package"><!--PACKAGE--></script>
+<script>
+'use strict';
+const bundle=JSON.parse(document.getElementById('package').textContent);
+const ru={Diagram:'Диаграмма','Review target':'Объект рецензии',Comment:'Замечание','Add comment':'Добавить замечание',Comments:'Замечания','Download comments':'Скачать замечания',Version:'Версия',Block:'Блок',Arrow:'Стрелка',Downloaded:'Файл замечаний подготовлен.'};
+Object.assign(ru,{'Previous comments':'Предыдущие замечания',Resolved:'Закрыто',Open:'Открыто','Author response':'Ответ автора',Original:'Исходная версия',Reviewed:'Рецензируемая версия','Object removed':'Объект удалён','Diagram removed':'Диаграмма удалена',Added:'Добавлено',Removed:'Удалено',Modified:'Изменено'});
+const russian=bundle.language==='ru';
+const tr=key=>russian ? (ru[key]??key) : key;
+document.documentElement.lang=russian?'ru':'en';
+for(const item of document.querySelectorAll('[data-label]'))item.textContent=tr(item.dataset.label);
+const el=id=>document.getElementById(id);
+const sheet=el('sheet'),target=el('target'),drawing=el('drawing'),body=el('body');
+const notes=[];
+let dirty=false;
+const drafts=new Map();
+let activeTarget;
+const snapshot=bundle.snapshot;
+el('title').textContent=snapshot.meta.title||'ErLu IDEF0';
+document.title=el('title').textContent+' · '+bundle.version_name;
+el('version').textContent=tr('Version')+' · '+bundle.version_name+' (#'+bundle.version_id+')';
+const sheets=new Map(bundle.sheets.map(item=>[item.id,item]));
+for(const item of bundle.sheets)sheet.add(new Option(item.name,item.id));
+sheet.value=snapshot.root;
+function svg(tag,attributes){
+    const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
+    for(const [key,value] of Object.entries(attributes))node.setAttribute(key,value);
+    return node;
+}
+function mark(){
+    if(activeTarget && body.value.trim())drafts.set(activeTarget,body.value);
+    activeTarget=target.value;
+    body.value=drafts.get(activeTarget)??'';
+    el('add').disabled=!body.value.trim();
+    for(const hit of drawing.querySelectorAll('.hit'))hit.classList.toggle('selected',hit.dataset.target===target.value);
+}
+function renderSheet(){
+    const item=sheets.get(Number(sheet.value)), diagram=snapshot.diagrams[item.id];
+    el('drawing-title').textContent=item.name;
+    for(const node of drawing.querySelectorAll('image,.hit'))node.remove();
+    const {x:w,y:h}=item.size;
+    drawing.setAttribute('viewBox',[-w/2,-h/2,w,h].join(' '));
+    drawing.append(svg('image',{x:-w/2,y:-h/2,width:w,height:h,href:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(item.svg)}));
+    target.replaceChildren(new Option(tr('Diagram')+' · '+item.name,'diagram:'+item.id));
+    function attach(kind,obj,name,node){
+        const key=kind+':'+obj.id;
+        target.add(new Option(name,key));
+        node.dataset.target=key;
+        node.appendChild(svg('title',{})).textContent=name;
+        node.addEventListener('click',()=>{target.value=key;mark();});
+        drawing.append(node);
+    }
+    for(const a of Object.values(diagram.arrows)){
+        const name=tr('Arrow')+' #'+a.id+(a.label?' · '+a.label:'');
+        attach('arrow',a,name,svg('polyline',{class:'hit line',points:item.paths[a.id].map(p=>p.x+','+p.y).join(' ')}));
+    }
+    for(const b of Object.values(diagram.blocks)){
+        const size=b.size??{x:53,y:26.5};
+        attach('block',b,tr('Block')+' '+b.number+' · '+b.title,svg('rect',{class:'hit',x:b.pos.x,y:b.pos.y,width:size.x,height:size.y}));
+    }
+}
+sheet.onchange=()=>{renderSheet();mark();};
+target.onchange=mark;
+function updateNotes(){
+    el('count').textContent=tr('Comments')+' ('+notes.length+')';
+    el('download').disabled=!notes.length;
+}
+body.oninput=()=>{
+    if(body.value.trim())drafts.set(activeTarget,body.value);else drafts.delete(activeTarget);
+    el('add').disabled=!body.value.trim();
+};
+el('add').onclick=()=>{
+    const text=body.value.trim();
+    if(!text)return;
+    const [kind,id]=target.value.split(':');
+    const note={id:crypto.randomUUID(),diagram_id:Number(sheet.value),object_kind:kind,object_id:Number(id),text};
+    notes.push(note);
+    dirty=true;
+    const li=document.createElement('li'),jump=document.createElement('button'),p=document.createElement('p');
+    jump.textContent=sheets.get(note.diagram_id).name+' · '+target.selectedOptions[0].textContent;
+    jump.onclick=()=>{sheet.value=note.diagram_id;renderSheet();target.value=kind+':'+id;mark();};
+    p.textContent=text;
+    li.append(jump,p);el('notes').append(li);
+    body.value='';body.oninput();el('status').textContent='';updateNotes();body.focus();
+};
+el('download').onclick=()=>{
+    const {document_id,version_id,snapshot_sha256}=bundle;
+    const output={format:'erlu-review-comments',schema:1,document_id,version_id,snapshot_sha256,comments:notes};
+    const url=URL.createObjectURL(new Blob([JSON.stringify(output,null,2)],{type:'application/json'}));
+    const link=document.createElement('a');link.href=url;link.download='review-'+version_id+'-comments.json';
+    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+    dirty=false;el('status').textContent=tr('Downloaded');
+};
+window.addEventListener('beforeunload',event=>{if(dirty||drafts.size){event.preventDefault();event.returnValue='';}});
+function comparisonSheet(item,diagram,changes,side,caption,note){
+    const figure=document.createElement('figure'),label=document.createElement('figcaption');
+    label.textContent=caption;figure.append(label);
+    if(!item){
+        const message=document.createElement('p');message.textContent=tr('Diagram removed');figure.append(message);
+        return figure;
+    }
+    const {x:w,y:h}=item.size;
+    const canvas=svg('svg',{viewBox:[-w/2,-h/2,w,h].join(' '),role:'img','aria-label':caption});
+    canvas.append(svg('image',{x:-w/2,y:-h/2,width:w,height:h,href:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(item.svg)}));
+    function outline(kind,id,color,dashed=false){
+        let shape;
+        if(kind==='arrow' && item.paths[id]){
+            shape=svg('polyline',{points:item.paths[id].map(p=>p.x+','+p.y).join(' '),fill:'none'});
+        }else if(kind==='block' && diagram.blocks[id]){
+            const b=diagram.blocks[id],size=b.size??{x:53,y:26.5};
+            shape=svg('rect',{x:b.pos.x,y:b.pos.y,width:size.x,height:size.y,fill:'none'});
+        }else if(kind==='junction' && diagram.junctions[id]){
+            const p=diagram.junctions[id].pos;shape=svg('circle',{cx:p.x,cy:p.y,r:1.6,fill:'none'});
+        }else{return;}
+        shape.setAttribute('stroke',color);shape.setAttribute('stroke-width',dashed?'1.3':'1.8');
+        if(dashed)shape.setAttribute('stroke-dasharray','2 2');
+        canvas.append(shape);
+    }
+    for(const change of changes){
+        if((side==='before' && change.kind==='added')||(side==='after' && change.kind==='removed'))continue;
+        outline(change.object,change.id,{added:'#08704c',removed:'#ad3037',modified:'#935b00'}[change.kind]);
+    }
+    outline(note.object_kind,note.object_id,'#176cb7',true);
+    figure.append(canvas);return figure;
+}
+for(const record of bundle.history??[]){
+    el('history').hidden=false;
+    const {thread,origin,current_diagram}=record,note=thread.comment,source=bundle.origins[origin];
+    const details=document.createElement('details'),summary=document.createElement('summary');
+    summary.textContent=tr(thread.resolved?'Resolved':'Open')+' · '+source.sheet.name+' · #'+note.object_id+' · '+note.text;
+    details.append(summary);
+    if(thread.reply){
+        const reply=document.createElement('p');reply.textContent=tr('Author response')+' · '+thread.reply;details.append(reply);
+    }
+    if(current_diagram===null){
+        const info=document.createElement('p');info.textContent=tr('Object removed');details.append(info);
+    }
+    details.addEventListener('toggle',()=>{
+        if(!details.open || details.querySelector('.compare'))return;
+        const compare=document.createElement('div');compare.className='compare';
+        const dest=current_diagram??note.diagram_id;
+        compare.append(comparisonSheet(source.sheet,source.diagram,source.diff.objects,'before',tr('Original')+' · '+source.name,note),
+            comparisonSheet(sheets.get(dest),snapshot.diagrams[dest],dest===note.diagram_id?source.diff.objects:[],'after',tr('Reviewed')+' · '+bundle.version_name,note));
+        details.append(compare);
+    });
+    el('history').append(details);
+}
+renderSheet();mark();updateNotes();
+</script></body></html>

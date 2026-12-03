@@ -58,17 +58,17 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
                 "A decomposition should contain 2–9 blocks".into(),
             );
         }
-        if d.arrows.values().any(|a| {
+        for arrow in d.arrows.values().filter(|a| {
             a.interface.as_ref().is_some_and(|i| i.stub) && !a.from.tunneled && !a.to.tunneled
         }) {
             push(
                 "error",
                 "incomplete_interface",
-                None,
+                Some(arrow.id),
                 "Decomposition has unconnected interface circles".into(),
             );
         }
-        let mut duplicates = BTreeMap::<String, usize>::new();
+        let mut duplicates = BTreeMap::<String, Vec<Id>>::new();
         // Visual node numbers are distinct from stable object IDs.
         let prefix = d.parent_block.and_then(|id| doc.block(id)).map(|b| {
             if b.number == "A0" {
@@ -90,6 +90,16 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
                 "Use A0 for the context box and consecutive child node numbers formed by appending 1–9 to the parent node".into());
         }
         for b in d.blocks.values() {
+            if b.child.is_some() {
+                for pair in icom::attachments(d, b.id).windows(2) {
+                    let [(port, t, _), (other, u, id)] = pair else {
+                        continue;
+                    };
+                    if port == other && t == u {
+                        push("warning","icom_ambiguous_position",Some(*id),"Separate coincident parent attachments to make their printed ICOM order unambiguous".into());
+                    }
+                }
+            }
             if b.title.trim().is_empty() {
                 push(
                     "error",
@@ -208,8 +218,60 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
                 }
             }
         }
+        // Index each direct child's represented parent segments once, including pending stubs.
+        let mapped: BTreeMap<Id, BTreeSet<Id>> = d
+            .blocks
+            .values()
+            .filter_map(|b| {
+                let child = doc.diagrams.get(&b.child?)?;
+                let parents = child
+                    .arrows
+                    .values()
+                    .filter(|a| a.call_ref.is_none())
+                    .filter_map(|a| a.interface.as_ref().map(|i| i.parent_arrow))
+                    .collect();
+                Some((b.id, parents))
+            })
+            .collect();
         for a in d.arrows.values() {
-            if a.call_ref.is_none() && !a.interface.as_ref().is_some_and(|i| i.stub) {
+            if let Some(target) = a.tunnel_parent
+                && !icom::tunnel_targets(doc, d.id, a)
+                    .iter()
+                    .any(|&(_, id)| id == target)
+            {
+                push("error","invalid_tunnel_target",Some(a.id),"The tunnel reference must reach a matching tunneled attachment on an ancestor beyond the parent sheet".into());
+            }
+            if let Some(target) = a.call_ref {
+                let call_shape = matches!(
+                    a.from.anchor,
+                    Anchor::Boundary {
+                        port: Port::Mechanism,
+                        ..
+                    }
+                ) && matches!(a.to.anchor, Anchor::Block {id,port:Port::Mechanism,..} if id != target)
+                    && d.blocks.get(&target).is_some_and(|b| b.number != "A0")
+                    && a.interface.is_none();
+                if !call_shape {
+                    push("error","invalid_call_mechanism",Some(a.id),"A local call needs a mechanism boundary, a mechanism port on the calling block and a distinct callable block on this sheet".into());
+                }
+                continue;
+            }
+            for ep in [&a.from, &a.to] {
+                if let Anchor::Block { id, .. } = ep.anchor
+                    && !ep.tunneled
+                    && mapped.get(&id).is_some_and(|ids| !ids.contains(&a.id))
+                {
+                    push(
+                        "error",
+                        "missing_child_interface",
+                        Some(a.id),
+                        format!(
+                            "Untunneled attachment to block {id} has no interface on its child sheet"
+                        ),
+                    );
+                }
+            }
+            if !a.interface.as_ref().is_some_and(|i| i.stub) {
                 for (endpoint, outgoing) in [(&a.from, false), (&a.to, true)] {
                     if let Anchor::Boundary { port, .. } = endpoint.anchor {
                         if outgoing != (port == Port::Output) {
@@ -222,40 +284,70 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
                         }
                     }
                 }
-                if let Some(interface) = &a.interface {
-                    let parent = d
-                        .parent_block
-                        .and_then(|b| doc.diagram_of(b))
-                        .and_then(|id| doc.diagrams.get(&id))
-                        .and_then(|d| d.arrows.get(&interface.parent_arrow));
-                    let consistent = parent.is_some_and(|parent| {
-                        let output = matches!(a.to.anchor, Anchor::Boundary { .. });
-                        let endpoint = if output { &parent.from } else { &parent.to };
-                        matches!(endpoint.anchor, Anchor::Block { id, .. } if Some(id) == d.parent_block)
-                            && parent.call_ref.is_none()
-                            && (matches!(a.from.anchor, Anchor::Boundary { .. }) || output)
-                    });
-                    if !consistent {
-                        push("error", "invalid_parent_interface", Some(a.id),
-                            "A child interface must reference an arrow connected to its own parent box in the same incoming/outgoing direction".into());
+            }
+            if let Some(interface) = &a.interface {
+                let parent = d
+                    .parent_block
+                    .and_then(|b| doc.diagram_of(b))
+                    .and_then(|id| doc.diagrams.get(&id))
+                    .and_then(|sheet| sheet.arrows.get(&interface.parent_arrow))
+                    .filter(|p| p.call_ref.is_none());
+                // Both ends of a placeholder lie on the boundary. The parent box
+                // determines its side until the user connects it to a real block.
+                let output = matches!(a.to.anchor, Anchor::Boundary { .. });
+                let attachment = parent.and_then(|p| {
+                    [&p.from, &p.to]
+                        .into_iter()
+                        .enumerate()
+                        .find_map(|(end, ep)| {
+                            if let Anchor::Block { id, port, .. } = ep.anchor
+                                && Some(id) == d.parent_block
+                                && (interface.stub || ((end == 0) == output))
+                            {
+                                Some((port, ep.tunneled))
+                            } else {
+                                None
+                            }
+                        })
+                });
+                if let Some((port, tunneled)) = attachment
+                    && [&a.from, &a.to]
+                        .iter()
+                        .any(|ep| matches!(ep.anchor, Anchor::Boundary { .. }))
+                {
+                    if interface.port != port {
+                        push(
+                            "error",
+                            "icom_parent_role",
+                            Some(a.id),
+                            "The interface role must identify the port on the parent block".into(),
+                        );
                     }
+                    if [&a.from, &a.to].iter().any(|ep| {
+                        matches!(ep.anchor, Anchor::Boundary { .. }) && ep.tunneled != tunneled
+                    }) {
+                        push("error","interface_tunnel_mismatch",Some(a.id),"The child boundary and its linked parent attachment have different tunnel flags".into());
+                    }
+                } else {
+                    push("error","invalid_parent_interface",Some(a.id),"A child interface must reference an arrow connected to its own parent box in the same incoming/outgoing direction".into());
                 }
             }
             if let Anchor::Block { id, port, .. } = a.to.anchor
                 && port != Port::Mechanism
                 && !a.label.trim().is_empty()
             {
-                *duplicates
+                duplicates
                     .entry(format!("{id}:{port:?}:{}", a.label.trim()))
-                    .or_default() += 1;
+                    .or_default()
+                    .push(a.id);
             }
         }
-        for (key, n) in duplicates {
-            if n > 1 {
+        for (key, ids) in duplicates {
+            for id in ids.into_iter().skip(1) {
                 push(
                     "warning",
                     "duplicate_arrow",
-                    None,
+                    Some(id),
                     format!("The same labelled arrow enters a block more than once: {key}"),
                 );
             }
@@ -282,6 +374,9 @@ fn diagnostic(
         }
         "incomplete_interface" | "missing_boundary_interface" | "invalid_parent_interface" => {
             Some("Annex B, B.3, definition 20 (informative formalization)")
+        }
+        "missing_child_interface" => {
+            Some("Annex B, B.3, definition 21 (informative formalization)")
         }
         "boundary_direction" => Some(
             "Annex B, B.3, definition 20 (incoming/outgoing ICOM coding; informative formalization)",
