@@ -40,7 +40,14 @@ jobs:
           install -Dm644 web/dfd-redirect.html dist/web/dfd/index.html
           cp dist/web/dfd/index.html dist/web/dfd/editor.html
       - name: Install PDF text extraction for browser acceptance
-        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+        timeout-minutes: 4
+        run: |
+          # The runner's Azure mirror can stall while fetching package indexes.
+          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
+            sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
+          fi
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y poppler-utils
       - name: Install Chromium and Firefox
         run: npx playwright install --with-deps chromium firefox
         working-directory: web
