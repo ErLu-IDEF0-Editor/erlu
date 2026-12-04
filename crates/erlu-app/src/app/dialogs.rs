@@ -1,29 +1,5 @@
 use super::*;
 
-fn diagnostic_message(d: &validation::Diagnostic) -> &str {
-    match d.code.as_str() {
-        "context_block_count" => "The context diagram should contain one block",
-        "model_name" => "Provide the full model name",
-        "model_abbreviation" => "Provide the model name abbreviation",
-        "model_purpose" => "Provide the model purpose statement",
-        "model_viewpoint" => "Provide the model viewpoint statement",
-        "node_numbering" => {
-            "Use A0 for the context box and consecutive child node numbers formed by appending 1–9 to the parent node"
-        }
-        "decomposition_block_count" => "A decomposition should contain 2–9 blocks",
-        "incomplete_interface" => "Decomposition has unconnected interface circles",
-        "block_name" => "Provide a meaningful function name",
-        "missing_control" => "At least one control is required",
-        "missing_output" => "At least one output is required",
-        "identical_input_output" => "Input and output share the same label",
-        "black_box" => "All connected endpoints are tunneled",
-        "unrelated_block" => "No direct relation to other decomposition blocks",
-        "cost_mismatch" => "Subprocess cost exceeds parent cost",
-        "duplicate_arrow" => "The same labelled arrow enters a block more than once",
-        _ => &d.message,
-    }
-}
-
 impl ErluApp {
     fn validation_window(&mut self, ctx: &egui::Context, s: &Engine) {
         let Some((revision, mut items)) = self.dialogs.validation.take() else {
@@ -57,8 +33,10 @@ impl ErluApp {
                                 location.push_str(&format!(" {}", arrow.label));
                             }
                         }
-                        let link =
-                            ui.link(format!("{} — {location}", self.tr(diagnostic_message(d))));
+                        let link = ui.link(localization::display_text(&format!(
+                            "{} — {location}",
+                            d.localized_message(&self.language)
+                        )));
                         let object = d
                             .object
                             .map(|id| id.to_string())

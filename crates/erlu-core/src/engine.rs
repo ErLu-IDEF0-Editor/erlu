@@ -9,14 +9,35 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct Error {
     pub code: String,
     pub message: String,
+    #[serde(skip)]
+    translation: Option<localization::Message>,
 }
 pub type Result<T> = std::result::Result<T, Error>;
 pub fn error(code: &str, message: impl Into<String>) -> Error {
     Error {
         code: code.into(),
         message: message.into(),
+        translation: None,
     }
 }
+impl Error {
+    pub(crate) fn localized(code: &str, translation: impl Into<localization::Message>) -> Self {
+        let translation = translation.into();
+        Self {
+            code: code.into(),
+            message: translation.render("en"),
+            translation: Some(translation),
+        }
+    }
+
+    pub fn localized_message(&self, language: &str) -> String {
+        self.translation.as_ref().map_or_else(
+            || localization::translate(language, &self.message),
+            |message| message.render(language),
+        )
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct View {
     pub diagram: Id,

@@ -1,3 +1,4 @@
+use crate::localization::Message;
 use crate::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -8,11 +9,22 @@ pub struct Diagnostic {
     pub diagram: Id,
     pub object: Option<Id>,
     pub message: String,
+    #[serde(skip)]
+    translation: Option<Message>,
     /// Published source (which may be informative) or the editor's own checks.
     pub source: String,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub reference: Option<String>,
 }
+impl Diagnostic {
+    pub fn localized_message(&self, language: &str) -> String {
+        self.translation.as_ref().map_or_else(
+            || localization::translate(language, &self.message),
+            |message| message.render(language),
+        )
+    }
+}
+
 pub fn validate(doc: &Document) -> Vec<Diagnostic> {
     let mut out = vec![];
     // See docs/validation.md for evidence, scope and unverified provisions.
@@ -39,7 +51,7 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
         }
     }
     for d in doc.diagrams.values().filter(|d| d.supplement.is_none()) {
-        let mut push = |severity: &str, code: &str, object: Option<Id>, message: String| {
+        let mut push = |severity: &str, code: &str, object: Option<Id>, message: Message| {
             out.push(diagnostic(severity, code, d.id, object, message))
         };
         if d.id == doc.root && d.blocks.len() != 1 {
@@ -68,7 +80,7 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
                 "Decomposition has unconnected interface circles".into(),
             );
         }
-        let mut duplicates = BTreeMap::<String, Vec<Id>>::new();
+        let mut duplicates = BTreeMap::<_, Vec<Id>>::new();
         // Visual node numbers are distinct from stable object IDs.
         let prefix = d.parent_block.and_then(|id| doc.block(id)).map(|b| {
             if b.number == "A0" {
@@ -105,14 +117,17 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
                     "error",
                     "block_name",
                     Some(b.id),
-                    format!("{}: provide a meaningful function name", b.number),
+                    Message::from("Provide a meaningful function name").context(&b.number),
                 );
             } else if ["Function", "Функция", "Fonction"].contains(&b.title.trim()) {
                 push(
                     "warning",
                     "block_name",
                     Some(b.id),
-                    format!("{}: replace the placeholder function name", b.number),
+                    Message::new(
+                        "The block name should reflect what it does. Do not leave block %1 with a default name.",
+                        [b.number.clone()],
+                    ),
                 );
             }
             let incoming:Vec<_>=d.arrows.values().filter(|a|matches!(a.to.anchor,Anchor::Block{id,port:Port::Input|Port::Control,..}if id==b.id)).collect();
@@ -141,7 +156,7 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
                     "error",
                     "missing_control",
                     Some(b.id),
-                    format!("{}: at least one control is required", b.number),
+                    Message::from("At least one control is required").context(&b.number),
                 );
             }
             if outgoing.is_empty() {
@@ -149,7 +164,7 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
                     "error",
                     "missing_output",
                     Some(b.id),
-                    format!("{}: at least one output is required", b.number),
+                    Message::from("At least one output is required").context(&b.number),
                 );
             }
             let names: BTreeSet<_> = incoming
@@ -172,7 +187,9 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
                         "warning",
                         "identical_input_output",
                         Some(b.id),
-                        format!("{}: input and output share the name {}", b.number, a.label),
+                        Message::from("Input and output share the same label")
+                            .context(&b.number)
+                            .detail(a.label.clone()),
                     );
                 }
             }
@@ -187,7 +204,7 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
                     "warning",
                     "black_box",
                     Some(b.id),
-                    format!("{}: all connected endpoints are tunneled", b.number),
+                    Message::from("All connected endpoints are tunneled").context(&b.number),
                 );
             }
             let related=d.arrows.values().any(|a|matches!((&a.from.anchor,&a.to.anchor),(Anchor::Block{id:a,..},Anchor::Block{id:c,..})if a!=c&&(*a==b.id||*c==b.id)));
@@ -196,10 +213,8 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
                     "warning",
                     "unrelated_block",
                     Some(b.id),
-                    format!(
-                        "{}: no direct relation to other decomposition blocks",
-                        b.number
-                    ),
+                    Message::from("No direct relation to other decomposition blocks")
+                        .context(&b.number),
                 );
             }
             if let (Some(price), Some(c)) = (b.price, b.child) {
@@ -213,7 +228,7 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
                         "warning",
                         "cost_mismatch",
                         Some(b.id),
-                        format!("{}: subprocess cost exceeds parent cost", b.number),
+                        Message::from("Subprocess cost exceeds parent cost").context(&b.number),
                     );
                 }
             }
@@ -265,8 +280,9 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
                         "error",
                         "missing_child_interface",
                         Some(a.id),
-                        format!(
-                            "Untunneled attachment to block {id} has no interface on its child sheet"
+                        Message::new(
+                            "Untunneled attachment to block %1 has no interface on its child sheet",
+                            [id.to_string()],
                         ),
                     );
                 }
@@ -337,18 +353,19 @@ pub fn validate(doc: &Document) -> Vec<Diagnostic> {
                 && !a.label.trim().is_empty()
             {
                 duplicates
-                    .entry(format!("{id}:{port:?}:{}", a.label.trim()))
+                    .entry((id, port as u8, a.label.trim()))
                     .or_default()
                     .push(a.id);
             }
         }
-        for (key, ids) in duplicates {
+        for ((block, _, label), ids) in duplicates {
             for id in ids.into_iter().skip(1) {
                 push(
                     "warning",
                     "duplicate_arrow",
                     Some(id),
-                    format!("The same labelled arrow enters a block more than once: {key}"),
+                    Message::from("The same labelled arrow enters a block more than once")
+                        .detail(format!("#{block} · {label}")),
                 );
             }
         }
@@ -361,7 +378,7 @@ fn diagnostic(
     code: &str,
     diagram: Id,
     object: Option<Id>,
-    message: String,
+    translation: Message,
 ) -> Diagnostic {
     let reference = match code {
         "model_name" | "model_abbreviation" | "model_purpose" | "model_viewpoint" => Some("2.1.1"),
@@ -388,7 +405,8 @@ fn diagnostic(
         code: code.into(),
         diagram,
         object,
-        message,
+        message: translation.render("en"),
+        translation: Some(translation),
         source: if reference.is_some() {
             "ISO/IEC/IEEE 31320-1:2012"
         } else {

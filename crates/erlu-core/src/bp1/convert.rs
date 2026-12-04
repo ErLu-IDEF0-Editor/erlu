@@ -1,8 +1,9 @@
 use super::{BoxRecord, Segment, Sheet, inspect_objects, read_header};
 use crate::engine::{Engine, clamp_block_position};
+use crate::localization::Message;
 use crate::model::*;
 use crate::ramus::{Change, Import, prune_dangling_branches};
-use crate::{Result, error, routing};
+use crate::{Result, routing};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Coord = [i32; 2];
@@ -69,12 +70,8 @@ fn free_end(s: &Segment, source: bool) -> bool {
     activity.is_none() && s.boundary & if source { 0x20 } else { 0x40 } == 0
 }
 
-fn changes_at(changes: &mut Vec<Change>, diagram: Id, message: String) {
-    changes.push(Change {
-        diagram: Some(diagram),
-        source: None,
-        message,
-    });
+fn changes_at(changes: &mut Vec<Change>, diagram: Id, message: Message) {
+    changes.push(Change::localized(Some(diagram), message));
 }
 
 struct ParentPort {
@@ -252,9 +249,9 @@ fn convert_arrows(
             changes_at(
                 changes,
                 id,
-                format!(
-                    "BP1 {}: arrow segments {:?} omitted (unsupported endpoint or unresolved ICOM).",
-                    sheet.path, slots
+                Message::new(
+                    "BP1 %1: arrow segments %2 omitted (unsupported endpoint or unresolved ICOM).",
+                    [sheet.path.clone(), format!("{slots:?}")],
                 ),
             );
         }
@@ -276,10 +273,12 @@ fn convert_arrows(
         changes_at(
             changes,
             id,
-            format!(
-                "BP1 {}: {} cyclic segments omitted.",
-                sheet.path,
-                sheet.segments.len() - visited.len()
+            Message::new(
+                "BP1 %1: cyclic segments omitted (%2).",
+                [
+                    sheet.path.clone(),
+                    (sheet.segments.len() - visited.len()).to_string(),
+                ],
             ),
         );
     }
@@ -287,9 +286,9 @@ fn convert_arrows(
         changes_at(
             changes,
             id,
-            format!(
-                "BP1 {}: segments {} omitted (dangling branch).",
-                sheet.path, arrow.extra["bp1_slots"]
+            Message::new(
+                "BP1 %1: segments %2 omitted (dangling branch).",
+                [sheet.path.clone(), arrow.extra["bp1_slots"].to_string()],
             ),
         );
     });
@@ -314,14 +313,24 @@ fn convert_arrows(
 /// Convert the verified IDEF0 BP1 layout to a regular ErLu document.
 pub fn import_idef0(bytes: &[u8]) -> Result<Import> {
     let model = inspect_objects(bytes)?;
+    if model
+        .sheets
+        .first()
+        .is_some_and(|sheet| sheet.methodology == 1)
+    {
+        return Err(crate::Error::localized(
+            "unsupported_bp1_notation",
+            "The BP1 context is DFD. Convert a pure DFD project with erlu import-dfd and open the result in ErLu DFD.",
+        ));
+    }
     let mut doc = Document::default();
     doc.diagrams.clear();
     doc.meta.title = display(read_header(bytes)?.model_name);
     let bounds = doc.content();
-    let mut changes = vec![Change {
-        source: None, diagram: None,
-        message: "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.".into(),
-    }];
+    let mut changes = vec![Change::localized(
+        None,
+        "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.",
+    )];
     let mut correspondence = Vec::new();
     let mut sheets: Vec<_> = model.sheets.iter().collect();
     sheets.sort_by_key(|s| s.path.matches('.').count());
@@ -339,19 +348,18 @@ pub fn import_idef0(bytes: &[u8]) -> Result<Import> {
             || (sheet.path != "0" && parent_block.is_none())
         {
             if sheet.path == "0" {
-                return Err(error(
+                return Err(crate::Error::localized(
                     "unsupported_bp1_notation",
                     "BP1 context has no verified IDEF0 layout",
                 ));
             }
-            changes.push(Change {
-                source: None,
-                diagram: parent.map(|p| p.0),
-                message: format!(
-                    "BP1 {}: sheet omitted (unsupported notation, missing owner or empty diagram).",
-                    sheet.path
+            changes.push(Change::localized(
+                parent.map(|p| p.0),
+                Message::new(
+                    "BP1 %1: sheet omitted (unsupported notation, missing owner or empty diagram).",
+                    [sheet.path.clone()],
                 ),
-            });
+            ));
             continue;
         }
         let id = if parent_block.is_none() {
@@ -376,9 +384,9 @@ pub fn import_idef0(bytes: &[u8]) -> Result<Import> {
                 changes_at(
                     &mut changes,
                     id,
-                    format!(
-                        "BP1 {}: function {} omitted (block limit).",
-                        sheet.path, b.activity
+                    Message::new(
+                        "BP1 %1: function %2 omitted (block limit).",
+                        [sheet.path.clone(), b.activity.to_string()],
                     ),
                 );
                 continue;
@@ -447,9 +455,9 @@ pub fn import_idef0(bytes: &[u8]) -> Result<Import> {
                 changes_at(
                     &mut changes,
                     id,
-                    format!(
-                        "ErLu interface {} has no connected BP1 counterpart.",
-                        arrow.id
+                    Message::new(
+                        "ErLu interface %1 has no connected BP1 counterpart.",
+                        [arrow.id.to_string()],
                     ),
                 );
             }

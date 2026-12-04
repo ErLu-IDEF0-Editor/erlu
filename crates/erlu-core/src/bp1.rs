@@ -1,9 +1,11 @@
 //! BPwin header layouts observed in the Process Modeler r7.3 sample corpus.
 //! Reading a header does not validate the remainder or identify its notation.
 mod convert;
+mod dfd;
+pub use dfd::{DfdImport, import_dfd};
 mod objects;
+use crate::{Error, Result, localization::Message};
 pub use convert::import_idef0;
-use crate::{Result, error};
 pub use objects::{BoxRecord, Objects, Segment, Sheet, inspect_objects};
 
 #[derive(Debug, PartialEq)]
@@ -14,7 +16,7 @@ pub struct Header<'a> {
 }
 
 pub fn read_header(bytes: &[u8]) -> Result<Header<'_>> {
-    let invalid = || error("invalid_bp1_header", "Incomplete or malformed BPwin header");
+    let invalid = || Error::localized("invalid_bp1_header", "Incomplete or malformed BPwin header");
     if !bytes.starts_with(b"BPwin\0") {
         return Err(invalid());
     }
@@ -24,9 +26,9 @@ pub fn read_header(bytes: &[u8]) -> Result<Header<'_>> {
         0x46 => (592, 4),
         0x4d => (572, 4),
         _ => {
-            return Err(error(
+            return Err(Error::localized(
                 "unsupported_bp1_layout",
-                format!("BPwin layout {layout:#06x}"),
+                Message::new("Unknown BPwin layout %1", [format!("{layout:#06x}")]),
             ));
         }
     };

@@ -22,6 +22,11 @@ fn read_vendor_headers() {
         let header = read_header(&data).unwrap();
         assert_eq!(format!("{:04x}", header.layout), fields[2]);
         assert_eq!(header.model_name, fields[3].as_bytes(), "{}", fields[0]);
+        if fields[0] == "Standard/GENERIC.bp1" {
+            let e = erlu_core::bp1::inspect_objects(&data).unwrap_err();
+            assert_eq!(e.code, "unsupported_bp1_layout");
+            assert!(e.message.contains("0x3a"));
+        }
     }
 }
 
@@ -193,4 +198,109 @@ fn import_vendor_idef0_and_open_in_erlu() {
 
     let other = fs::read(root.join("Arena/ACME Medical Equipment40.bp1")).unwrap();
     assert!(import_idef0(&other).is_err());
+}
+
+#[test]
+#[ignore = "requires the local warehouse DFD model (BP1_DFD_SAMPLE)"]
+fn convert_warehouse_dfd() {
+    use erlu_core::bp1::{import_dfd, inspect_objects};
+    let path = std::env::var_os("BP1_DFD_SAMPLE").expect("set BP1_DFD_SAMPLE");
+    let bytes = fs::read(path).unwrap();
+    assert_eq!(
+        format!("{:x}", Sha256::digest(&bytes)),
+        "c6b0b2b6c93c3db758f7048910f293271bda3e06c78923affc6377cb543dc630"
+    );
+    let objects = inspect_objects(&bytes).unwrap();
+    assert_eq!(
+        objects
+            .sheets
+            .iter()
+            .map(|s| (s.path.as_str(), s.methodology, s.boxes.len()))
+            .collect::<Vec<_>>(),
+        [
+            ("0", 1, 1),
+            ("0.0", 1, 3),
+            ("0.0.1", 1, 5),
+            ("0.0.2", 1, 3),
+            ("0.0.3", 1, 4)
+        ]
+    );
+    let import = import_dfd(&bytes, "windows-1251").unwrap();
+    let model = import.document;
+    assert_eq!(model["format"], "erlu-dfd");
+    assert_eq!(model["title"], "Деятельность склада");
+    let sheets = model["diagrams"].as_object().unwrap();
+    assert_eq!(sheets.len(), 5);
+    let mut totals = std::collections::BTreeMap::<&str, usize>::new();
+    let mut flows = 0;
+    let mut stored = false;
+    for sheet in sheets.values() {
+        let nodes = sheet["nodes"].as_object().unwrap();
+        for node in nodes.values() {
+            *totals.entry(node["kind"].as_str().unwrap()).or_default() += 1;
+        }
+        for flow in sheet["flows"].as_object().unwrap().values() {
+            flows += 1;
+            if flow["label"] == "Данные о продукции" {
+                let from = &nodes[&flow["from"]["id"].to_string()];
+                let to = &nodes[&flow["to"]["id"].to_string()];
+                assert_eq!(from["title"], "Занесение данных о продукции в БД");
+                assert_eq!(from["kind"], "process");
+                assert_eq!(to["title"], "База данных");
+                assert_eq!(to["kind"], "store");
+                stored = true;
+            }
+        }
+    }
+    assert!(stored);
+    assert_eq!(
+        totals,
+        [("external", 11), ("process", 13), ("store", 3)].into()
+    );
+    assert_eq!(flows, 81);
+    assert!(
+        import
+            .changes
+            .iter()
+            .all(|change| !change.contains("omitted ("))
+    );
+    assert!(import_dfd(&bytes[..bytes.len() / 2], "windows-1251").is_err());
+    assert_eq!(
+        erlu_core::bp1::import_idef0(&bytes).err().unwrap().code,
+        "unsupported_bp1_notation"
+    );
+}
+
+#[test]
+#[ignore = "requires the vendor's local BP1 sample corpus"]
+fn bp1_preview_messages_are_localized() {
+    use erlu_core::{bp1::import_idef0, localization::LANGUAGES, validation};
+    let samples = PathBuf::from(std::env::var_os("BP1_SAMPLES").unwrap()).join("Standard");
+    let bytes = fs::read(samples.join("Procmod.bp1")).unwrap();
+    let preview = import_idef0(&bytes).unwrap();
+    let diagnostics = validation::validate(&preview.document);
+    assert!(diagnostics.iter().any(|d| d.code == "missing_control"));
+    assert!(diagnostics.iter().any(|d| d.code == "model_viewpoint"));
+    let legacy = fs::read(samples.join("GENERIC.bp1")).unwrap();
+    let error = import_idef0(&legacy).err().unwrap();
+
+    for (lang, _) in LANGUAGES.into_iter().filter(|(lang, _)| *lang != "en") {
+        for change in &preview.changes {
+            assert_ne!(change.localized_message(lang), change.message, "{lang}");
+        }
+        for d in &diagnostics {
+            let message = d.localized_message(lang);
+            assert_ne!(message, d.message, "{lang}: {}", d.code);
+            if let Some(number) = d
+                .object
+                .and_then(|id| preview.document.block(id))
+                .map(|b| &b.number)
+            {
+                assert!(message.contains(number), "{lang}: {message}");
+            }
+        }
+        let message = error.localized_message(lang);
+        assert_ne!(message, error.message, "{lang}");
+        assert!(message.contains("0x3a"), "{lang}: {message}");
+    }
 }

@@ -2,16 +2,32 @@ use erlu_core::{Command, Engine, Error, error, versions};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
-const USAGE: &str = "erlu validate MODEL [--base BASE_MODEL] [--json]\nerlu export MODEL --output FILE.pdf|FILE.svg [--diagram ID] [--json]";
+const USAGE: &str = "erlu validate MODEL [--base BASE_MODEL] [--json]\nerlu export MODEL --output FILE.pdf|FILE.svg [--diagram ID] [--json]\nerlu import-dfd MODEL.bp1 --output FILE.dfd [--encoding windows-1251] [--json]";
 
 fn load(path: &str) -> Result<Engine, Error> {
     let text = fs::read_to_string(path).map_err(|e| error("read_error", format!("{path}: {e}")))?;
     Engine::from_file(&text).map_err(|e| error(&e.code, format!("{path}: {}", e.message)))
 }
 
+fn reject_input_output_alias(input: &str, path: &Path) -> Result<(), Error> {
+    if fs::canonicalize(input)
+        .ok()
+        .zip(fs::canonicalize(path).ok())
+        .is_some_and(|(a, b)| a == b)
+    {
+        return Err(error(
+            "output_conflict",
+            "Output would overwrite the input model",
+        ));
+    }
+    Ok(())
+}
+
 fn run(args: &[String]) -> Result<(i32, Value, String), Error> {
     let invalid = || error("usage", USAGE);
     let validate = args[0] == "validate";
+    let dfd = args[0] == "import-dfd";
+    let mut encoding = None;
     let mut base = None;
     let mut diagram = None;
     let mut output = None;
@@ -28,7 +44,10 @@ fn run(args: &[String]) -> Result<(i32, Value, String), Error> {
             "--output" | "-o" if options && !validate && output.is_none() => {
                 output = Some(it.next().ok_or_else(invalid)?)
             }
-            "--diagram" if options && !validate && diagram.is_none() => {
+            "--encoding" if options && dfd && encoding.is_none() => {
+                encoding = Some(it.next().ok_or_else(invalid)?);
+            }
+            "--diagram" if options && !validate && !dfd && diagram.is_none() => {
                 diagram = Some(
                     it.next()
                         .ok_or_else(invalid)?
@@ -42,6 +61,26 @@ fn run(args: &[String]) -> Result<(i32, Value, String), Error> {
         }
     }
     let input = input.ok_or_else(invalid)?;
+    if dfd {
+        let path = Path::new(output.ok_or_else(invalid)?);
+        if path
+            .extension()
+            .is_none_or(|ext| !ext.eq_ignore_ascii_case("dfd"))
+        {
+            return Err(invalid());
+        }
+        reject_input_output_alias(input, path)?;
+        let bytes = fs::read(input).map_err(|e| error("read_error", format!("{input}: {e}")))?;
+        let import =
+            erlu_core::bp1::import_dfd(&bytes, encoding.map_or("windows-1251", String::as_str))?;
+        let doc = serde_json::to_vec_pretty(&import.document)
+            .map_err(|e| error("export_error", e.to_string()))?;
+        let report = json!({"file":input,"output":path,"format":"dfd","changes":import.changes});
+        let text = format!("Imported {}\n{}", path.display(), import.changes.join("\n"));
+        erlu_app::atomic_write(path, &doc)
+            .map_err(|e| error("write_error", format!("{}: {e}", path.display())))?;
+        return Ok((0, report, text));
+    }
     let mut engine = load(input)?;
     if validate {
         let diagnostics = engine.dispatch(Command::Validate {}, None)?.result;
@@ -107,16 +146,7 @@ fn run(args: &[String]) -> Result<(i32, Value, String), Error> {
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if fs::canonicalize(input)
-        .ok()
-        .zip(fs::canonicalize(path).ok())
-        .is_some_and(|(a, b)| a == b)
-    {
-        return Err(error(
-            "output_conflict",
-            "Output would overwrite the input model",
-        ));
-    }
+    reject_input_output_alias(input, path)?;
     if let Some(diagram) = diagram {
         engine.dispatch(Command::Navigate { diagram }, None)?;
     }

@@ -92,15 +92,37 @@ pub struct Project {
 }
 pub struct Change {
     pub message: String,
+    translation: Option<crate::localization::Message>,
     /// Ramus diagram owner or function whose sheet was omitted.
     pub source: Option<i64>,
     /// Imported sheet, or the closest surviving parent of an omitted sheet.
     pub diagram: Option<Id>,
 }
 impl Change {
+    pub(crate) fn localized(
+        diagram: Option<Id>,
+        translation: impl Into<crate::localization::Message>,
+    ) -> Self {
+        let translation = translation.into();
+        Self {
+            message: translation.render("en"),
+            translation: Some(translation),
+            source: None,
+            diagram,
+        }
+    }
+
+    pub fn localized_message(&self, language: &str) -> String {
+        self.translation.as_ref().map_or_else(
+            || crate::localization::translate(language, &self.message),
+            |message| message.render(language),
+        )
+    }
+
     fn at(source: i64, message: String) -> Self {
         Self {
             message,
+            translation: None,
             source: Some(source),
             diagram: None,
         }
@@ -302,7 +324,7 @@ impl Project {
         doc.diagrams.clear();
         doc.id_sequence = 2;
         doc.meta.title = model.title.clone();
-        let mut changes = vec![Change { source: None, diagram: None, message: "Block geometry is fitted to the ErLu sheet. Arrow routing, attachment positions and junction layout are regenerated. Classifiers, costs and presentation attributes are omitted.".into() }];
+        let mut changes = vec![Change { translation: None, source: None, diagram: None, message: "Block geometry is fitted to the ErLu sheet. Arrow routing, attachment positions and junction layout are regenerated. Classifiers, costs and presentation attributes are omitted.".into() }];
         let mut children: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
         let mut remaining = BTreeSet::new();
         for (&id, (q, _)) in &self.elements {
@@ -647,6 +669,7 @@ impl Project {
         // Classifiers belong to the whole archive and can be shared by several models.
         for (id, name) in &self.classifiers {
             changes.push(Change {
+                translation: None,
                 source: None,
                 diagram: None,
                 message: format!(
@@ -656,7 +679,7 @@ impl Project {
         }
         for (id, (qualifier, name)) in &self.elements {
             if self.classifiers.contains_key(qualifier) {
-                changes.push(Change{source:None,diagram:None,message:format!("Classifier {qualifier}, item {id} ({name}) omitted: classifier import is unsupported.")});
+                changes.push(Change{translation:None,source:None,diagram:None,message:format!("Classifier {qualifier}, item {id} ({name}) omitted: classifier import is unsupported.")});
             }
         }
         validate_structure(&engine.document)?;

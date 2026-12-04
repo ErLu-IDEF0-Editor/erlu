@@ -15,7 +15,7 @@ pub(super) fn file_event(name: String, bytes: std::result::Result<Vec<u8>, Strin
         {
             erlu_core::bp1::import_idef0(&bytes)
                 .map(|import| FileEvent::Bp1(Box::new(import)))
-                .map_err(|e| e.to_string())
+                .or_else(|e| Ok(FileEvent::Bp1Error(e)))
         } else {
             String::from_utf8(bytes)
                 .map(|s| FileEvent::Opened(s, name))
@@ -81,9 +81,9 @@ impl ErluApp {
         let mut open = true;
         let mut accept = false;
         let title = if preview.project.is_some() {
-            self.tr("Import Ramus project")
+            self.ui_text("Import Ramus project")
         } else {
-            self.tr("Import BP1 project")
+            self.ui_text("Import BP1 project")
         };
         egui::Window::new(title)
             .open(&mut open)
@@ -113,11 +113,11 @@ impl ErluApp {
                 }
                 match &preview.result {
                     Ok(result) => {
-                        ui.label(format!(
+                        ui.label(localization::display_text(&format!(
                             "{}: {}",
                             self.tr("Diagrams"),
                             result.document.diagrams.len()
-                        ));
+                        )));
                         let blocks: usize = result
                             .document
                             .diagrams
@@ -130,14 +130,14 @@ impl ErluApp {
                             .values()
                             .map(|d| d.arrows.len())
                             .sum();
-                        ui.label(format!(
+                        ui.label(localization::display_text(&format!(
                             "{}: {} · {}: {}",
                             self.tr("Blocks"),
                             blocks,
                             self.tr("Arrows"),
                             arrows
-                        ));
-                        ui.collapsing(self.tr("Model tree"), |ui| {
+                        )));
+                        ui.collapsing(self.ui_text("Model tree"), |ui| {
                             egui::ScrollArea::vertical()
                                 .id_salt("ramus_tree")
                                 .max_height(160.)
@@ -170,15 +170,15 @@ impl ErluApp {
                         egui::ScrollArea::vertical()
                             .max_height(320.)
                             .show(ui, |ui| {
-                                ui.strong(self.tr("Import changes"));
+                                ui.strong(self.ui_text("Import changes"));
                                 for (index, change) in result.changes.iter().enumerate() {
                                     if let Some(id) = change.diagram {
                                         let label = format!(
                                             "{} · {}",
                                             result.document.node(id),
-                                            change.message
+                                            change.localized_message(&self.language)
                                         );
-                                        let jump = ui.link(label);
+                                        let jump = ui.link(localization::display_text(&label));
                                         ui_target(
                                             &format!("ramus.change.{index}"),
                                             &jump,
@@ -188,26 +188,30 @@ impl ErluApp {
                                             preview.sheet = Some(id);
                                         }
                                     } else {
-                                        ui.label(&change.message);
+                                        ui.label(localization::display_text(
+                                            &change.localized_message(&self.language),
+                                        ));
                                     }
                                 }
                                 ui.separator();
-                                ui.strong(self.tr("IDEF0 diagnostics"));
+                                ui.strong(self.ui_text("IDEF0 diagnostics"));
                                 for d in &preview.diagnostics {
-                                    ui.label(format!(
+                                    ui.label(localization::display_text(&format!(
                                         "{} · {} · {}",
                                         result.document.node(d.diagram),
                                         d.code,
-                                        d.message
-                                    ));
+                                        d.localized_message(&self.language)
+                                    )));
                                 }
                             });
-                        let button = ui.button(self.tr("Open as new document"));
+                        let button = ui.button(self.ui_text("Open as new document"));
                         ui_target("ramus.accept", &button, None);
                         accept = button.clicked();
                     }
                     Err(e) => {
-                        ui.label(&e.message);
+                        ui.label(localization::display_text(
+                            &e.localized_message(&self.language),
+                        ));
                     }
                 }
             });
@@ -223,7 +227,7 @@ impl ErluApp {
             .open(&mut shown)
             .default_size([590., 400.])
             .show(ctx, |ui| {
-                let button = ui.button(self.tr("Close"));
+                let button = ui.button(self.ui_text("Close"));
                 ui_target("ramus.preview.close", &button, None);
                 close = button.clicked();
                 let size = render::scene_size(&result.document, sheet);
@@ -259,7 +263,7 @@ impl ErluApp {
 
 fn show_tree(ui: &mut egui::Ui, doc: &Document, sheet: Id) {
     for b in doc.diagrams[&sheet].blocks.values() {
-        let title = format!("{}  {}", b.number, b.title);
+        let title = localization::display_text(&format!("{}  {}", b.number, b.title));
         if let Some(child) = b.child {
             egui::CollapsingHeader::new(title)
                 .id_salt(b.id)

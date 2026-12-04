@@ -148,3 +148,26 @@ fn plugin_titles_fields_and_enums_are_localized_without_changing_wire_values() {
         check(&serde_json::from_str(manifest).unwrap());
     }
 }
+
+#[test]
+fn diagnostics_localize_without_removing_object_numbers() {
+    let doc = Document::default();
+    let diagnostics = validation::validate(&doc);
+    let control = diagnostics
+        .iter()
+        .find(|d| d.code == "missing_control")
+        .unwrap();
+    assert_eq!(
+        control.localized_message("ru"),
+        "A0: Необходимо хотя бы одно управление"
+    );
+    for (lang, _) in LANGUAGES {
+        assert!(
+            control.localized_message(lang).starts_with("A0: "),
+            "{lang}"
+        );
+    }
+    let json = serde_json::to_value(control).unwrap();
+    assert_eq!(json["code"], "missing_control");
+    assert_eq!(json["object"], control.object.unwrap());
+}

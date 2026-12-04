@@ -43,6 +43,70 @@ pub fn translate(language: &str, source: &str) -> String {
         .unwrap_or(source)
         .to_owned()
 }
+/// A catalog key with arguments kept separate until display.
+#[derive(Clone, Debug)]
+pub(crate) struct Message {
+    key: &'static str,
+    arguments: Vec<String>,
+    context: Option<String>,
+    detail: Option<String>,
+}
+
+impl From<&'static str> for Message {
+    fn from(key: &'static str) -> Self {
+        Self::new(key, [])
+    }
+}
+
+impl Message {
+    pub(crate) fn new<const N: usize>(key: &'static str, arguments: [String; N]) -> Self {
+        Self {
+            key,
+            arguments: arguments.into(),
+            context: None,
+            detail: None,
+        }
+    }
+
+    pub(crate) fn context(mut self, number: &str) -> Self {
+        self.context = Some(number.into());
+        self
+    }
+
+    pub(crate) fn detail(mut self, label: String) -> Self {
+        self.detail = Some(label);
+        self
+    }
+
+    pub(crate) fn render(&self, language: &str) -> String {
+        let translated = translate(language, self.key);
+        let mut rendered = self
+            .context
+            .as_ref()
+            .map_or_else(String::new, |v| format!("{v}: "));
+        let mut chars = translated.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '%'
+                && let Some(index) = chars
+                    .peek()
+                    .and_then(|c| c.to_digit(10))
+                    .and_then(|n| n.checked_sub(1))
+                && let Some(value) = self.arguments.get(index as usize)
+            {
+                chars.next();
+                rendered.push_str(value);
+            } else {
+                rendered.push(c);
+            }
+        }
+        if let Some(detail) = &self.detail {
+            rendered.push_str(" · ");
+            rendered.push_str(detail);
+        }
+        rendered
+    }
+}
+
 /// Keep persisted text, API values and SVG/PDF in logical Unicode order.
 /// egui 0.37 does not implement bidi. ErluDisplay maps shaped visual forms
 /// to private-use glyphs so egui does not shape/reverse them a second time.

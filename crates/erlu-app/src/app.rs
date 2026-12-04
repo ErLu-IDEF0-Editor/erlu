@@ -91,6 +91,7 @@ enum FileEvent {
     ReviewComments(String),
     Ramus(Box<ramus::Project>),
     Bp1(Box<ramus::Import>),
+    Bp1Error(erlu_core::Error),
     Opened(String, String),
     Saved(u64, String),
     Error(String),
@@ -541,6 +542,9 @@ impl eframe::App for ErluApp {
             match event {
                 FileEvent::ReviewComments(text) => self.import_review_comments(&text),
                 FileEvent::Bp1(import) => self.preview_bp1(*import),
+                FileEvent::Bp1Error(e) => {
+                    self.status = format!("{}: {}", e.code, e.localized_message(&self.language))
+                }
                 FileEvent::Ramus(project) => self.preview_ramus(project),
                 FileEvent::Opened(text, name) => self.request(Pending::Loaded(text, name)),
                 FileEvent::Saved(revision, name) => {
