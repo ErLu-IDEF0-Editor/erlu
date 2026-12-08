@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - '**/*.idef0'
+      - 'scripts/model_pr_report.py'
+      - 'scripts/test_model_pr_report.py'
+      - '.github/workflows/model-review.yml'
 permissions:
   contents: read
 jobs:
@@ -14,6 +17,8 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Test model review reporting
+        run: python3 -m unittest discover -s scripts -p test_model_pr_report.py -v
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: '1.99.0'
