@@ -81,6 +81,73 @@ async function configureUpdates(){
   await registration.update();waiting();
  }catch(error){console.warn('Offline cache unavailable',error);}
 }
+async function initializeWasm(bindings){
+ const maxAttempts=3;
+ const slow=setTimeout(()=>{caption.textContent=text('slow');},30000);
+ try{
+  for(let attempt=1;attempt<=maxAttempts;attempt++){
+   const abort=new AbortController();
+   let loaded=0,idle,downloadError;
+   const watchDownload=()=>{
+    clearTimeout(idle);
+    idle=setTimeout(()=>abort.abort(new DOMException('WASM download stalled','TimeoutError')),30000);
+   };
+   progress.value=0;
+   caption.textContent=text('loading');
+   detail.textContent='';
+   try{
+    // A retry bypasses both the HTTP cache and the service worker's cache.
+    watchDownload();
+    const response=await fetch(assets.wasm,{signal:abort.signal,cache:attempt===1?'default':'no-store'}).catch(error=>{
+     downloadError=error;
+     throw error;
+    });
+    if(!response.ok){
+     const error=new Error(`HTTP ${response.status}`);
+     if([404,408,429].includes(response.status)||response.status>=500)downloadError=error;
+     throw error;
+    }
+    const reader=response.body.getReader();
+    const tracked=new ReadableStream({
+     async pull(controller){
+      watchDownload();
+      try{
+       const {done,value}=await reader.read();
+       if(done){
+        if(loaded!==assets.bytes)throw new Error('Incomplete WASM response');
+        controller.close();
+        caption.textContent=text('compiling');
+        return;
+       }
+       loaded+=value.byteLength;
+       progress.value=Math.min(100,Math.floor(loaded/assets.bytes*100));
+       detail.textContent=`${progress.value}% · ${(loaded/1048576).toFixed(1)} / ${(assets.bytes/1048576).toFixed(1)} MB`;
+       controller.enqueue(value);
+      }catch(error){
+       downloadError=error;
+       controller.error(error);
+      }finally{clearTimeout(idle);}
+     },
+     cancel(reason){return reader.cancel(reason);},
+    });
+    await bindings.default({module_or_path:new Response(tracked,{headers:{'Content-Type':'application/wasm'}})});
+    return;
+   }catch(error){
+    if(!downloadError&&!abort.signal.aborted&&error?.name!=='AbortError'){
+     throw new Error(`WASM: ${error}`,{cause:error});
+    }
+    const cause=abort.signal.reason??downloadError??error;
+    const failure=new Error(`WASM download (${attempt}/${maxAttempts}, ${loaded}/${assets.bytes} bytes): ${cause}`,{cause});
+    if(attempt===maxAttempts)throw failure;
+    console.warn(failure);
+   }finally{
+    clearTimeout(idle);
+    abort.abort();
+   }
+   await new Promise(resolve=>setTimeout(resolve,attempt*500));
+  }
+ }finally{clearTimeout(slow);}
+}
 try{
  assets=JSON.parse(document.getElementById('erlu-assets').textContent);
  build.textContent=assets.version.slice(0,7);
@@ -88,17 +155,7 @@ try{
  const canvas=document.getElementById('erlu');
  window.erluRuntime=createRuntime(canvas);
  const bindings=await import(assets.module);
- const response=await fetch(assets.wasm);
- if(!response.ok)throw new Error(`WASM: HTTP ${response.status}`);
- let loaded=0;const reader=response.body.getReader();
- const tracked=new Response(new ReadableStream({async pull(controller){
-  try{const {done,value}=await reader.read();if(done){controller.close();caption.textContent=text('compiling');return;}
-   loaded+=value.byteLength;progress.value=Math.min(100,Math.floor(loaded/assets.bytes*100));
-   detail.textContent=`${progress.value}% · ${(loaded/1048576).toFixed(1)} / ${(assets.bytes/1048576).toFixed(1)} MB`;controller.enqueue(value);
-  }catch(error){controller.error(error);}
- },cancel(reason){return reader.cancel(reason);}}),{headers:{'Content-Type':'application/wasm'}});
- const slow=setTimeout(()=>{if(!ready)caption.textContent=text('slow');},30000);
- try{await bindings.default({module_or_path:tracked});}finally{clearTimeout(slow);}
+ await initializeWasm(bindings);
  window.wasmBindings=bindings;caption.textContent=text('starting');
  const handle=new bindings.WebHandle();await handle.start(canvas);
  const chosen=picker.value;

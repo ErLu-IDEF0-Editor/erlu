@@ -21,6 +21,9 @@ version = hashlib.sha256((root / 'startup.js').read_bytes() + (root / 'runtime.j
 assets = {'module':match[1], 'wasm':match[2], 'bytes':(root / match[2]).stat().st_size,
           'runtime':f'./runtime.js?v={version}', 'version':version}
 html = html[:match.start()] + '<script type="application/json" id="erlu-assets">' + json.dumps(assets) + '</script>' + html[match.end():]
+# The loader owns the WASM request, including retries and download progress.
+wasm_preload = rf'<link\b(?=[^>]*\brel="preload")(?=[^>]*\bhref="{re.escape(match[2])}")[^>]*>'
+html = re.sub(wasm_preload, '', html)
 html = html.replace('src="./startup.js"', f'src="./startup.js?v={version}"')
 (root / 'editor.html').write_text(html)
 (root / 'version.json').write_text(json.dumps({'version':version}))

@@ -4,13 +4,38 @@ import {translations} from '../site/translations.js';
 
 const languages=Object.keys(translations);
 
+test('startup retries an interrupted WASM response without using either cache',async({page})=>{
+ await page.addInitScript(()=>{
+  const fetchOriginal=window.fetch;
+  window.wasmCacheModes=[];
+  window.fetch=(input,options)=>{
+   if(!String(input).endsWith('_bg.wasm'))return fetchOriginal(input,options);
+   window.wasmCacheModes.push(options?.cache);
+   if(window.wasmCacheModes.length>1)return fetchOriginal(input,options);
+   // Valid WASM header, followed by a broken connection before the next chunk.
+   let sentHeader=false;
+   return Promise.resolve(new Response(new ReadableStream({
+    pull(controller){
+     if(sentHeader)controller.error(new DOMException('The operation was aborted.','AbortError'));
+     else controller.enqueue(new Uint8Array([0,97,115,109,1,0,0,0]));
+     sentHeader=true;
+    },
+   })));
+  };
+ });
+ await ready(page,'./editor.html?lang=ru');
+ expect(await page.evaluate(()=>window.wasmCacheModes)).toEqual(['default','no-store']);
+ await expect(page.locator('html')).toHaveAttribute('lang','ru');
+ await expect(page.locator('#loading')).toBeHidden();
+ await expect(page.locator('link[rel="preload"][href$="_bg.wasm"]')).toHaveCount(0);
+});
 
 test('a failed WASM download shows an actionable error instead of a blank or endless loading screen',async({page})=>{
  await page.route('**/*_bg.wasm',route=>route.abort('failed'));
  await page.goto('./editor.html?lang=ru');
  await expect(page.locator('#loading-message')).toHaveText('Не удалось запустить редактор.');
  await expect(page.locator('#retry')).toBeVisible();
- await expect(page.locator('#loading-detail')).not.toHaveText('');
+ await expect(page.locator('#loading-detail')).toContainText('WASM download (3/3,');
  expect(await page.locator('#editor-language option').count()).toBe(languages.length);
 });
 

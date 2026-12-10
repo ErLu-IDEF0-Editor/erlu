@@ -4,8 +4,9 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 pub const DISPLAY_FONT: &[u8] = include_bytes!("../../../assets/fonts/ErluDisplay.ttf");
-pub const CJK_FONT: &[u8] = include_bytes!("../../../assets/fonts/NotoSansSC.ttf");
-pub const HANGUL_FONT: &[u8] = include_bytes!("../../../assets/fonts/ErluHangul.ttf");
+// Share the same font data between the editor and exporters in the WASM binary.
+pub static CJK_FONT: &[u8] = include_bytes!("../../../assets/fonts/NotoSansSC.ttf");
+pub static HANGUL_FONT: &[u8] = include_bytes!("../../../assets/fonts/ErluHangul.ttf");
 pub const FONT: &[u8] = include_bytes!("../../../assets/fonts/DejaVuSans.ttf");
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
