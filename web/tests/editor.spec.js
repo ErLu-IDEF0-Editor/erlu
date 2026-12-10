@@ -79,8 +79,38 @@ test('AI bridge requires opt-in, origin, and supports revocation',async({page})=
  await page.mouse.click(600,200);
  const revoked=await page.evaluate(async()=>{try{await window.testAgent.call('document_state');return false;}catch{return true;}});expect(revoked).toBe(true);
 });
-test('offline reload uses precached wasm assets',async({page,context})=>{
- await ready(page);await page.evaluate(()=>navigator.serviceWorker.ready);await context.setOffline(true);await page.reload();await page.waitForFunction(()=>window.erluRuntime?.actionSpecs?.()?.length>30);await context.setOffline(false);
+test('all bundled plugins run for the first time after an offline reload',async({page,context})=>{
+ await ready(page);
+ await page.evaluate(()=>navigator.serviceWorker.ready);
+ await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
+ const pluginIds=['colors','responsibility_map','semantic_dictionary'];
+ const cached=await page.evaluate(async ids=>Promise.all(ids.map(async id=>{
+  const path=new URL(`./plugins/${id}/dist/${id}`,location.href).href;
+  return {
+   component:Boolean(await caches.match(`${path}.wasm`)),
+   core:Boolean(await caches.match(`${path}.core.wasm`)),
+  };
+ })),pluginIds);
+ expect(cached).toEqual(pluginIds.map(()=>({component:false,core:true})));
+
+ await context.setOffline(true);
+ await ready(page);
+ await expect.poll(async()=>{
+  const result=await call(page,'plugin_list');
+  return result.response?.result.map(plugin=>plugin.id).sort();
+ }).toEqual(pluginIds);
+ await call(page,'selection_set',{ids:[2]});
+ const color=await call(page,'plugin_colors_colors_set',{color:'#00ff00'});
+ expect(color.ok,color.error?.message).toBe(true);
+ expect((await call(page,'object_get',{id:2})).response.result.object.color).toBe('#00ff00');
+ const role=await call(page,'plugin_responsibility_map_role_add',{name:'Offline owner'});
+ expect(role.ok,role.error?.message).toBe(true);
+ const matrix=await call(page,'plugin_responsibility_map_matrix_export',{format:'csv',scope:'document'});
+ expect(matrix.ok,matrix.error?.message).toBe(true);
+ expect(matrix.response.result.text).toContain('Offline owner');
+ const concept=await call(page,'plugin_semantic_dictionary_concept_add',{code:'offline',term:'Offline term'});
+ expect(concept.ok,concept.error?.message).toBe(true);
+ await context.setOffline(false);
 });
 
 test('GUI ports create arrows and middle-click opens inherited interfaces',async({page})=>{
