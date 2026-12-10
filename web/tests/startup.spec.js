@@ -67,9 +67,11 @@ test('a language download shows progress and can be retried and selected offline
  page.on('request',request=>{if(request.url().includes('/language-packs/cjk-'))fontRequests.push(request.url());});
  await page.addInitScript(()=>{
   const original=window.fetch;
+  let attempts=0;
   window.fetch=async(input,options)=>{
+   if(!String(input).includes('/language-packs/cjk-'))return original(input,options);
+   if(++attempts===1)throw new DOMException('Interrupted download','AbortError');
    const response=await original(input,options);
-   if(!String(input).includes('/language-packs/cjk-'))return response;
    let received=0, paused=false;
    const body=response.body.pipeThrough(new TransformStream({
     async transform(chunk,controller){
@@ -83,13 +85,6 @@ test('a language download shows progress and can be retried and selected offline
    }));
    return new Response(body,{headers:response.headers,status:response.status});
   };
- });
- let rejectFirst=true;
- await page.route('**/language-packs/cjk-*.ttf',async route=>{
-  if(rejectFirst){
-   rejectFirst=false;
-   await route.abort('failed');
-  }else await route.continue();
  });
  await ready(page,'./editor.html?lang=ru');
  const initial=(await call(page,'document_state')).response.result.document;
@@ -119,7 +114,7 @@ test('a language download shows progress and can be retried and selected offline
  await expect.poll(()=>status('language.zh')).toBe('downloaded');
  await clickUi(page,'language.zh');
  await expect(page.locator('html')).toHaveAttribute('lang','zh');
- expect(fontRequests).toHaveLength(2);
+ expect(fontRequests).toHaveLength(1);
  await page.reload();
  await page.waitForFunction(()=>window.erluReady);
  await expect(page.locator('html')).toHaveAttribute('lang','zh');
