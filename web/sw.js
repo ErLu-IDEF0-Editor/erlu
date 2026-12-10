@@ -3,7 +3,12 @@ const scope = new URL(self.registration.scope);
 const CACHE_PREFIX = 'erlu:' + scope.pathname + ':';
 const CACHE = CACHE_PREFIX + 'erlu-0.1.0';
 self.addEventListener('install',event=>event.waitUntil(fetch('./precache.json',{cache:'no-store'}).then(r=>r.json()).then(files=>caches.open(CACHE).then(cache=>cache.addAll(files)))));
-self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(CACHE_PREFIX)&&k!==CACHE).map(k=>caches.delete(k))))));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ const keys=await caches.keys();
+ await Promise.all(keys.filter(key=>key.startsWith(CACHE_PREFIX)&&key!==CACHE).map(key=>caches.delete(key)));
+ // The first visit can go offline as soon as precaching finishes.
+ await self.clients.claim();
+})()));
 // Only explicit user action activates an update while an editing tab is open.
 self.addEventListener('message',event=>{if(event.data?.type==='activate-update')self.skipWaiting();});
 self.addEventListener('fetch',event=>{

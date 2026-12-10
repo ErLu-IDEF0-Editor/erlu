@@ -110,6 +110,7 @@ test('a language download shows progress and can be retried and selected offline
  await expect.poll(()=>status('language.zh'),{timeout:15000}).toBe('downloaded');
  await expect(page.locator('html')).toHaveAttribute('lang','ru');
  await page.evaluate(()=>navigator.serviceWorker.ready);
+ await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
  await context.setOffline(true);
  await page.reload();
  await page.waitForFunction(()=>window.erluReady);
