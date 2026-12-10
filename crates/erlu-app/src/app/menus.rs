@@ -145,16 +145,60 @@ impl ErluApp {
                         }
                     }
                 });
-            let language_menu=ui.menu_button(self.ui_text("Language"), |ui| {
+            let language_menu = egui::containers::menu::MenuButton::new(self.ui_text("Language"))
+                .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside))
+                .ui(ui, |ui| {
                 for (language,label) in localization::LANGUAGES {
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        let state = crate::web::language_state(language);
+                        let selected = self.language == language;
+                        let label = localization::display_text(label);
+                        let activated = ui.horizontal(|ui| {
+                            let option = ui.add_enabled(
+                                state < 0,
+                                egui::Button::selectable(selected, label),
+                            );
+                            let status = match state {
+                                -1 | -4 if !selected && language != "en" => Some(("Downloaded", "downloaded")),
+                                -3 => Some(("Retry download", "retry")),
+                                0..=100 => {
+                                    let bar = ui.add(egui::ProgressBar::new(state as f32 / 100.)
+                                        .desired_width(86.)
+                                        .show_percentage());
+                                    ui_target(&format!("language.progress.{language}"), &bar, Some(&state.to_string()));
+                                    None
+                                }
+                                _ => None,
+                            };
+                            ui_target(&format!("language.{language}"), &option, Some(status.map_or(language, |(_, code)| code)));
+                            let retry = status.is_some_and(|(label, code)| {
+                                if code == "retry" {
+                                    ui.small_button(self.ui_text(label)).clicked()
+                                } else {
+                                    ui.label(self.ui_text(label));
+                                    false
+                                }
+                            });
+                            option.clicked() || retry
+                        }).inner;
+                        if activated {
+                            let activate = matches!(state, -1 | -4);
+                            crate::web::download_language(language, activate);
+                            if activate { ui.close(); }
+                        }
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
                     let option=ui.selectable_label(self.language==language,localization::display_text(label));
                     ui_target(&format!("language.{}",language),&option,Some(language));
                     if option.clicked() {
                         self.language=language.into();self.execute(Command::LanguageSet{language:language.into()});ui.close();
                     }
+                    }
                 }
             });
-            ui_target("menu.language",&language_menu.response,None);
+            ui_target("menu.language", &language_menu.0, None);
             let diagrams = ui.menu_button(self.ui_text("Diagrams"), |ui| {
                 let active = &snapshot.document.diagrams[&snapshot.view.diagram];
                 let source = active.supplement.as_ref().map_or(active.id, |s| s.source);

@@ -94,6 +94,8 @@ enum FileEvent {
     Bp1Error(erlu_core::Error),
     Opened(String, String),
     Saved(u64, String),
+    #[cfg(target_arch = "wasm32")]
+    Export(Command, &'static str, u64),
     Error(String),
 }
 struct PluginForm {
@@ -179,37 +181,31 @@ impl ErluApp {
             .entry(egui::FontFamily::Proportional)
             .or_default()
             .insert(0, "erlu".into());
-        fonts.font_data.insert(
-            "hangul".into(),
-            egui::FontData::from_static(render::HANGUL_FONT).into(),
-        );
-        fonts.font_data.insert(
-            "cjk".into(),
-            egui::FontData::from_static(render::CJK_FONT).into(),
-        );
         fonts
             .families
             .entry(egui::FontFamily::Monospace)
             .or_default()
             .push("erlu".into());
-        fonts.font_data.insert(
-            "hangul".into(),
-            egui::FontData::from_static(render::HANGUL_FONT).into(),
-        );
-        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-            fonts
-                .families
-                .entry(family)
-                .or_default()
-                .extend(["cjk".into(), "hangul".into()]);
+        for name in ["cjk", "hangul"] {
+            if let Some(bytes) = render::fallback_font(name) {
+                fonts
+                    .font_data
+                    .insert(name.into(), egui::FontData::from_static(bytes).into());
+                for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+                    fonts.families.entry(family).or_default().push(name.into());
+                }
+            }
         }
         cc.egui_ctx.set_fonts(fonts);
         let (tx, rx) = mpsc::channel();
+        #[cfg(not(target_arch = "wasm32"))]
         let language = cc
             .storage
             .and_then(|s| s.get_string("language"))
             .filter(|lang| localization::supported(lang))
             .unwrap_or_else(default_language);
+        #[cfg(target_arch = "wasm32")]
+        let language = "en".to_owned();
         let theme = cc
             .storage
             .and_then(|s| s.get_string("theme"))
@@ -441,7 +437,7 @@ impl ErluApp {
             let _ = tx.send(FileEvent::Error(format!("{e:?}")));
         }
     }
-    fn export(&mut self, kind: &str) {
+    fn export(&mut self, kind: &'static str) {
         let cmd = match kind {
             "pdf" => Command::ExportPdf {
                 all: self.dialogs.all,
@@ -454,6 +450,29 @@ impl ErluApp {
             },
             _ => Command::ExportMarkdown {},
         };
+        #[cfg(target_arch = "wasm32")]
+        if matches!(kind, "pdf" | "svg") {
+            self.queue_export(cmd, kind);
+            return;
+        }
+        self.export_file(cmd, kind);
+    }
+    #[cfg(target_arch = "wasm32")]
+    fn queue_export(&self, command: Command, kind: &'static str) {
+        let tx = self.tx.clone();
+        let context = self.web_events.context.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let event = match crate::web::ensure_document_fonts().await {
+                Ok(revision) => FileEvent::Export(command, kind, revision),
+                Err(error) => FileEvent::Error(error),
+            };
+            let _ = tx.send(event);
+            if let Some(context) = context {
+                context.request_repaint();
+            }
+        });
+    }
+    fn export_file(&mut self, cmd: Command, kind: &str) {
         let Some(result) = self.execute(cmd) else {
             return;
         };
@@ -547,6 +566,14 @@ impl eframe::App for ErluApp {
                 }
                 FileEvent::Ramus(project) => self.preview_ramus(project),
                 FileEvent::Opened(text, name) => self.request(Pending::Loaded(text, name)),
+                #[cfg(target_arch = "wasm32")]
+                FileEvent::Export(command, kind, revision) => {
+                    if self.shared.lock().unwrap().revision == revision {
+                        self.export_file(command, kind);
+                    } else {
+                        self.queue_export(command, kind);
+                    }
+                }
                 FileEvent::Saved(revision, name) => {
                     let result = self.shared.lock().unwrap().mark_saved(revision);
                     match result {
@@ -785,17 +812,11 @@ fn hit_endpoint(s: &Engine, p: Point, tolerance: f64) -> Option<Endpoint> {
     }
     None
 }
+#[cfg(not(target_arch = "wasm32"))]
 fn default_language() -> String {
-    #[cfg(not(target_arch = "wasm32"))]
     let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .into_iter()
         .find_map(|key| std::env::var(key).ok().filter(|v| !v.is_empty()))
-        .unwrap_or_default();
-    #[cfg(target_arch = "wasm32")]
-    let locale = js_sys::Reflect::get(&web_sys::window().unwrap(), &"navigator".into())
-        .ok()
-        .and_then(|v| js_sys::Reflect::get(&v, &"language".into()).ok())
-        .and_then(|v| v.as_string())
         .unwrap_or_default();
     localization::locale_language(&locale).into()
 }

@@ -34,6 +34,7 @@ controls.style.cssText='position:fixed;bottom:4px;right:8px;z-index:8;background
 const picker=document.createElement('select');picker.id='editor-language';picker.style.font='inherit';
 for(const [code,name] of Object.entries(languages)){const option=document.createElement('option');option.value=code;option.textContent=name;option.lang=code;picker.append(option);}
 picker.value=language;
+picker.disabled=true;
 const update=document.createElement('button');update.id='editor-update';update.style.font='inherit';
 const build=document.createElement('span');build.id='editor-version';build.style.fontSize='11px';
 controls.append(picker,update,build);document.body.append(controls);
@@ -41,10 +42,13 @@ function labels(){document.documentElement.lang=language;document.title=titles[l
 labels();caption.textContent=text('loading');
 retry.onclick=()=>location.reload();
 picker.onchange=async()=>{
- language=picker.value;labels();
- const url=new URL(location.href);url.searchParams.set('lang',language);history.replaceState(null,'',url);
- if(ready)await window.erluRuntime.call('language_set',{language});
- else caption.textContent=text('loading');
+ const choice=picker.value;
+ picker.value=language;
+ picker.disabled=true;
+ try {
+  const result=await window.erluRuntime.call('language_set',{language:choice});
+  if(!result.ok)build.textContent=result.error.message;
+ } finally {picker.disabled=false;}
 };
 function showError(error){
  window.erluStartupError=String(error);panel.hidden=false;
@@ -151,16 +155,39 @@ async function initializeWasm(bindings){
 try{
  assets=JSON.parse(document.getElementById('erlu-assets').textContent);
  build.textContent=assets.version.slice(0,7);
- const {createRuntime}=await import(assets.runtime);
+ const [{createRuntime},{createLanguagePacks}]=await Promise.all([
+  import(assets.runtime),import(assets.languageLoader),
+ ]);
  const canvas=document.getElementById('erlu');
- window.erluRuntime=createRuntime(canvas);
+ window.erluRuntime=createRuntime(canvas,getHandle=>createLanguagePacks(assets.languagePacks,getHandle));
  const bindings=await import(assets.module);
  await initializeWasm(bindings);
- window.wasmBindings=bindings;caption.textContent=text('starting');
- const handle=new bindings.WebHandle();await handle.start(canvas);
- const chosen=picker.value;
- const result=JSON.parse(handle.call('language_set',JSON.stringify({language:chosen}),undefined));
+ window.wasmBindings=bindings;
+ const handle=new bindings.WebHandle();
+ let languageAvailable=true;
+ try {
+  const pack=window.erluRuntime.prepareLanguage(handle,language);
+  if(language!=='en'){
+   caption.textContent=text('loading');
+   progress.value=0;
+   const showPackProgress=()=>{
+    const percent=window.erluRuntime._languageState(language);
+    if(percent>=0){progress.value=percent;detail.textContent=`${languages[language]} · ${percent}%`;}
+   };
+   const timer=setInterval(showPackProgress,100);
+   try {await pack;} finally {clearInterval(timer);}
+  }else await pack;
+ }catch(error){
+  console.warn('Could not load the requested language',error);
+  languageAvailable=false;
+  language='en';picker.value=language;labels();
+ }
+ detail.textContent='';
+ caption.textContent=text('starting');
+ await handle.start(canvas);
+ const result=JSON.parse(handle.call('language_set',JSON.stringify({language}),undefined));
  if(!result.ok)throw new Error(result.error.message);
+ if(languageAvailable)try{localStorage.setItem('erlu.editor.language',language);}catch{}
  window.erluRuntime.attach(handle);
  // start() initializes WebGL before the first egui frame and font upload.
  // Keep startup visible until that initial work has actually been painted.
@@ -175,9 +202,16 @@ try{
   painted();
  });
  document.getElementById('erlu').focus();
- ready=true;window.erluReady=true;panel.hidden=true;
+ ready=true;window.erluReady=true;panel.hidden=true;picker.disabled=false;
  // The app's language menu and the browser selector stay synchronized.
  const onState=window.erluRuntime.onState;
- window.erluRuntime.onState=json=>{onState(json);language=JSON.parse(json).view.language;picker.value=language;labels();try{localStorage.setItem('erlu.editor.language',language);}catch{}};
+ window.erluRuntime.onState=json=>{
+  onState(json);
+  const selected=JSON.parse(json).view.language;
+  if(selected===language)return;
+  language=selected;picker.value=language;labels();
+  const url=new URL(location.href);url.searchParams.set('lang',language);history.replaceState(null,'',url);
+  try{localStorage.setItem('erlu.editor.language',language);}catch{}
+ };
  await configureUpdates();
 }catch(error){showError(error);}

@@ -3,7 +3,8 @@
 import hashlib,json,os,pathlib
 root=pathlib.Path(os.environ.get('TRUNK_STAGING_DIR','dist/web'))
 files=sorted(p for p in root.rglob('*') if p.is_file() and p.name not in {'sw.js','precache.json'})
-entries=['./']+['./'+p.relative_to(root).as_posix() for p in files]
+entries=['./']+['./'+p.relative_to(root).as_posix() for p in files
+               if p.relative_to(root).parts[0] != 'language-packs']
 if (root/'version.json').exists():
  version=json.loads((root/'version.json').read_text())['version']
  entries += [f'./startup.js?v={version}',f'./runtime.js?v={version}']

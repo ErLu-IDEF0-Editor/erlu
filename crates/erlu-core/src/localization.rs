@@ -1,6 +1,8 @@
 //! Logical translations and display-only adaptation for egui's LTR text layout.
-use serde_json::Value;
-use std::sync::OnceLock;
+#[cfg(not(target_arch = "wasm32"))]
+use {serde_json::Value, std::sync::OnceLock};
+#[cfg(target_arch = "wasm32")]
+use std::{collections::BTreeMap, sync::RwLock};
 
 pub const LANGUAGES: [(&str, &str); 15] = [
     ("en", "English"),
@@ -20,12 +22,54 @@ pub const LANGUAGES: [(&str, &str); 15] = [
     ("pt", "Português"),
 ];
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn catalog() -> &'static Value {
     static CATALOG: OnceLock<Value> = OnceLock::new();
     CATALOG.get_or_init(|| {
         serde_json::from_str(include_str!("../../../assets/i18n.json"))
             .expect("Translation catalog")
     })
+}
+#[cfg(target_arch = "wasm32")]
+static CATALOGS: RwLock<BTreeMap<String, BTreeMap<String, String>>> = RwLock::new(BTreeMap::new());
+
+#[cfg(target_arch = "wasm32")]
+pub fn install_catalog(language: &str, json: &str) -> bool {
+    if !supported(language) {
+        return false;
+    }
+    let Ok(catalog) = serde_json::from_str(json) else {
+        return false;
+    };
+    CATALOGS.write().unwrap().insert(language.into(), catalog);
+    true
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn catalog_available(language: &str) -> bool {
+    language == "en" || CATALOGS.read().unwrap().contains_key(language)
+}
+
+pub(crate) fn translation(language: &str, source: &str) -> Option<String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return catalog()[language][source].as_str().map(str::to_owned);
+    #[cfg(target_arch = "wasm32")]
+    {
+        if language == "en" {
+            // English normally uses the source strings directly.
+            return match source {
+                "seconds" => Some("Seconds".into()),
+                "minutes" => Some("Minutes".into()),
+                "hours" => Some("Hours".into()),
+                "days" => Some("Days".into()),
+                "weeks" => Some("Weeks".into()),
+                "months" => Some("Months".into()),
+                "years" => Some("Years".into()),
+                _ => None,
+            };
+        }
+        CATALOGS.read().unwrap().get(language)?.get(source).cloned()
+    }
 }
 pub fn supported(language: &str) -> bool {
     LANGUAGES.iter().any(|(code, _)| *code == language)
@@ -38,10 +82,7 @@ pub fn locale_language(locale: &str) -> &'static str {
         .map_or("en", |(code, _)| code)
 }
 pub fn translate(language: &str, source: &str) -> String {
-    catalog()[language][source]
-        .as_str()
-        .unwrap_or(source)
-        .to_owned()
+    translation(language, source).unwrap_or_else(|| source.to_owned())
 }
 /// A catalog key with arguments kept separate until display.
 #[derive(Clone, Debug)]

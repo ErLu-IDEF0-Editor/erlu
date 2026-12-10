@@ -1,5 +1,7 @@
 {
   "en": {
+    "Downloaded": "Downloaded",
+    "Retry download": "Retry download",
     "Blocks": "Blocks",
     "Arrows": "Arrows",
     "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.": "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.",
@@ -413,6 +415,8 @@
     "Grid spacing (mm)": "Grid spacing (mm)"
   },
   "ru": {
+    "Downloaded": "Скачано",
+    "Retry download": "Повторить загрузку",
     "Blocks": "Блоки",
     "Arrows": "Стрелки",
     "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.": "Геометрия и маршруты стрелок BP1 подгоняются под лист ErLu. Оформление, атрибуты вызовов и неподдерживаемые атрибуты туннелей могут быть пропущены. Имена читаются как UTF-8 с заменой недекодируемых байтов.",
@@ -826,6 +830,8 @@
     "Grid spacing (mm)": "Шаг сетки (мм)"
   },
   "fr": {
+    "Downloaded": "Téléchargé",
+    "Retry download": "Relancer le téléchargement",
     "Blocks": "Blocs",
     "Arrows": "Flèches",
     "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.": "La géométrie et le tracé BP1 sont adaptés à la feuille ErLu. La présentation et certains attributs d’appel ou de tunnel peuvent être omis. Les noms sont lus en UTF-8 avec remplacement des octets invalides.",
@@ -1239,6 +1245,8 @@
     "Grid spacing (mm)": "Pas de la grille (mm)"
   },
   "es": {
+    "Downloaded": "Descargado",
+    "Retry download": "Reintentar la descarga",
     "Blocks": "Bloques",
     "Arrows": "Flechas",
     "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.": "La geometría y el trazado de BP1 se ajustan a la hoja de ErLu. Pueden omitirse atributos de presentación, llamadas o túneles no compatibles. Los nombres se leen como UTF-8 y se sustituyen los bytes no válidos.",
@@ -1652,6 +1660,8 @@
     "Grid spacing (mm)": "Paso de la cuadrícula (mm)"
   },
   "ar": {
+    "Downloaded": "تم التنزيل",
+    "Retry download": "إعادة محاولة التنزيل",
     "Blocks": "الكتل",
     "Arrows": "الأسهم",
     "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.": "تُكيّف هندسة BP1 ومسارات الأسهم مع ورقة ErLu. قد تُحذف سمات العرض والاستدعاء والأنفاق غير المدعومة. تُقرأ الأسماء بترميز UTF-8 مع استبدال البايتات غير القابلة للفك.",
@@ -2065,6 +2075,8 @@
     "Grid spacing (mm)": "تباعد الشبكة (مم)"
   },
   "zh": {
+    "Downloaded": "已下载",
+    "Retry download": "重试下载",
     "Blocks": "功能块",
     "Arrows": "箭头",
     "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.": "BP1 的布局和箭头路线会调整以适应 ErLu 图页。外观、调用及不受支持的隧道属性可能被省略。名称按 UTF-8 读取，无法解码的字节将被替换。",
@@ -2478,6 +2490,8 @@
     "Grid spacing (mm)": "网格间距（毫米）"
   },
   "vi": {
+    "Downloaded": "Đã tải xuống",
+    "Retry download": "Thử tải lại",
     "Blocks": "Khối",
     "Arrows": "Mũi tên",
     "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.": "Hình học và tuyến mũi tên BP1 được điều chỉnh theo trang ErLu. Có thể bỏ qua định dạng, thuộc tính gọi và thuộc tính đường hầm chưa hỗ trợ. Tên được đọc bằng UTF-8, các byte không giải mã được sẽ được thay thế.",
@@ -2891,6 +2905,8 @@
     "Grid spacing (mm)": "Khoảng cách lưới (mm)"
   },
   "de": {
+    "Downloaded": "Heruntergeladen",
+    "Retry download": "Erneut herunterladen",
     "Blocks": "Blöcke",
     "Arrows": "Pfeile",
     "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.": "Geometrie und Pfeilführung aus BP1 werden an das ErLu-Blatt angepasst. Darstellungs-, Aufruf- und nicht unterstützte Tunnelattribute können entfallen. Namen werden als UTF-8 gelesen und ungültige Bytes ersetzt.",
@@ -3304,6 +3320,8 @@
     "Grid spacing (mm)": "Rasterabstand (mm)"
   },
   "ko": {
+    "Downloaded": "다운로드 완료",
+    "Retry download": "다시 다운로드",
     "Blocks": "블록",
     "Arrows": "화살표",
     "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.": "BP1의 도형과 화살표 경로를 ErLu 도면에 맞춥니다. 표시, 호출 및 지원되지 않는 터널 속성은 생략될 수 있습니다. 이름은 UTF-8로 읽고 디코딩할 수 없는 바이트는 대체합니다.",
@@ -3717,6 +3735,8 @@
     "Grid spacing (mm)": "그리드 간격(mm)"
   },
   "ja": {
+    "Downloaded": "ダウンロード済み",
+    "Retry download": "再ダウンロード",
     "Blocks": "ブロック",
     "Arrows": "矢印",
     "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.": "BP1 の図形と矢印経路を ErLu のシートに合わせます。表示、呼び出し、未対応のトンネル属性は省略されることがあります。名前は UTF-8 で読み取り、復号できないバイトは置換します。",
@@ -4130,6 +4150,8 @@
     "Grid spacing (mm)": "グリッド間隔 (mm)"
   },
   "tr": {
+    "Downloaded": "İndirildi",
+    "Retry download": "İndirmeyi yeniden dene",
     "Blocks": "Bloklar",
     "Arrows": "Oklar",
     "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.": "BP1 geometrisi ve ok güzergâhları ErLu sayfasına uyarlanır. Görünüm, çağrı ve desteklenmeyen tünel öznitelikleri atlanabilir. Adlar UTF-8 olarak okunur ve çözülemeyen baytlar değiştirilir.",
@@ -4543,6 +4565,8 @@
     "Grid spacing (mm)": "Izgara aralığı (mm)"
   },
   "sr": {
+    "Downloaded": "Преузето",
+    "Retry download": "Понови преузимање",
     "Blocks": "Блокови",
     "Arrows": "Стрелице",
     "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.": "Геометрија и путање стрелица из BP1 прилагођавају се листу ErLu. Приказ, позиви и неподржана својства тунела могу се изоставити. Називи се читају као UTF-8 уз замену бајтова који се не могу декодирати.",
@@ -4956,6 +4980,8 @@
     "Grid spacing (mm)": "Размак мреже (мм)"
   },
   "hr": {
+    "Downloaded": "Preuzeto",
+    "Retry download": "Ponovi preuzimanje",
     "Blocks": "Blokovi",
     "Arrows": "Strelice",
     "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.": "Geometrija i trase strelica iz BP1 prilagođavaju se listu ErLu. Prikaz, pozivi i nepodržani atributi tunela mogu se izostaviti. Nazivi se čitaju kao UTF-8 uz zamjenu nedekodiranih bajtova.",
@@ -5369,6 +5395,8 @@
     "Grid spacing (mm)": "Razmak mreže (mm)"
   },
   "it": {
+    "Downloaded": "Scaricato",
+    "Retry download": "Riprova il download",
     "Blocks": "Blocchi",
     "Arrows": "Frecce",
     "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.": "La geometria e i percorsi delle frecce BP1 vengono adattati al foglio di ErLu. Gli attributi di presentazione, chiamata e tunnel non supportati possono essere omessi. I nomi sono letti in UTF-8 sostituendo i byte non decodificabili.",
@@ -5782,6 +5810,8 @@
     "Grid spacing (mm)": "Spaziatura della griglia (mm)"
   },
   "pt": {
+    "Downloaded": "Transferido",
+    "Retry download": "Tentar transferir novamente",
     "Blocks": "Blocos",
     "Arrows": "Setas",
     "BP1 geometry and routing are fitted to the ErLu sheet. Presentation, call and unsupported tunnel attributes may be omitted. Names use UTF-8 with replacement for undecodable bytes.": "A geometria e as rotas das setas BP1 são ajustadas à folha do ErLu. Atributos de apresentação, chamada e túnel não suportados podem ser omitidos. Os nomes são lidos como UTF-8, com substituição dos bytes inválidos.",

@@ -5,9 +5,47 @@ use std::collections::BinaryHeap;
 
 pub const DISPLAY_FONT: &[u8] = include_bytes!("../../../assets/fonts/ErluDisplay.ttf");
 // Share the same font data between the editor and exporters in the WASM binary.
+#[cfg(not(target_arch = "wasm32"))]
 pub static CJK_FONT: &[u8] = include_bytes!("../../../assets/fonts/NotoSansSC.ttf");
+#[cfg(not(target_arch = "wasm32"))]
 pub static HANGUL_FONT: &[u8] = include_bytes!("../../../assets/fonts/ErluHangul.ttf");
 pub const FONT: &[u8] = include_bytes!("../../../assets/fonts/DejaVuSans.ttf");
+
+#[cfg(target_arch = "wasm32")]
+static CJK_FONT: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+#[cfg(target_arch = "wasm32")]
+static HANGUL_FONT: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+
+#[cfg(target_arch = "wasm32")]
+fn font_slot(name: &str) -> Option<&'static std::sync::OnceLock<Vec<u8>>> {
+    match name {
+        "cjk" => Some(&CJK_FONT),
+        "hangul" => Some(&HANGUL_FONT),
+        _ => None,
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn install_font(name: &str, bytes: Vec<u8>) -> bool {
+    let Some(slot) = font_slot(name) else {
+        return false;
+    };
+    if slot.get().is_some() {
+        return true;
+    }
+    ttf_parser::Face::parse(&bytes, 0).is_ok() && slot.set(bytes).is_ok()
+}
+
+pub fn fallback_font(name: &str) -> Option<&'static [u8]> {
+    #[cfg(target_arch = "wasm32")]
+    return font_slot(name)?.get().map(Vec::as_slice);
+    #[cfg(not(target_arch = "wasm32"))]
+    match name {
+        "cjk" => Some(CJK_FONT),
+        "hangul" => Some(HANGUL_FONT),
+        _ => None,
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Primitive {
@@ -924,12 +962,13 @@ pub fn scene(doc: &Document, d: Id, dark: bool, page: Option<usize>) -> Scene {
 }
 fn text_extent(text: &str, size: f64) -> Point {
     let face = ttf_parser::Face::parse(FONT, 0).expect("Bundled font");
-    let cjk = ttf_parser::Face::parse(CJK_FONT, 0).expect("Bundled CJK font");
-    let hangul = ttf_parser::Face::parse(HANGUL_FONT, 0).expect("Bundled Hangul font");
+    let [cjk, hangul] = ["cjk", "hangul"]
+        .map(|name| fallback_font(name).and_then(|bytes| ttf_parser::Face::parse(bytes, 0).ok()));
+    let faces = [Some(face), cjk, hangul];
     let width = text
         .chars()
         .filter_map(|c| {
-            [&face, &cjk, &hangul].into_iter().find_map(|font| {
+            faces.iter().flatten().find_map(|font| {
                 font.glyph_index(c)
                     .and_then(|glyph| font.glyph_hor_advance(glyph))
                     .map(|advance| advance as f64 / font.units_per_em() as f64)
@@ -1005,16 +1044,15 @@ pub fn scene_localized(
 ) -> Scene {
     let mut result = scene(doc, d, dark, page);
     if language != "en" {
-        let all = crate::localization::catalog();
+        use crate::localization::translation;
         for primitive in &mut result.primitives {
             if let Primitive::Text { text, .. } = primitive {
-                if let Some(v) = all[language][text.as_str()].as_str() {
-                    *text = v.into();
+                if let Some(v) = translation(language, text) {
+                    *text = v;
                 } else if let Some((prefix, value)) = text.split_once(": ") {
                     let key = format!("{prefix}: ");
-                    let translated = all[language][&key]
-                        .as_str()
-                        .or_else(|| all[language][format!("{prefix}:")].as_str());
+                    let translated = translation(language, &key)
+                        .or_else(|| translation(language, &format!("{prefix}:")));
                     if let Some(t) = translated {
                         *text = format!("{} {}", t.trim_end(), value);
                     }
@@ -1120,8 +1158,11 @@ pub fn pdf_localized(
     // PDF backend is shared by native and wasm; no system font or filesystem lookup.
     let mut options = svg2pdf::usvg::Options::default();
     options.fontdb_mut().load_font_data(FONT.to_vec());
-    options.fontdb_mut().load_font_data(CJK_FONT.to_vec());
-    options.fontdb_mut().load_font_data(HANGUL_FONT.to_vec());
+    for name in ["cjk", "hangul"] {
+        if let Some(bytes) = fallback_font(name) {
+            options.fontdb_mut().load_font_data(bytes.to_vec());
+        }
+    }
     let mut pdf = pdf_writer::Pdf::new();
     let catalog = pdf_writer::Ref::new(1);
     let pages = pdf_writer::Ref::new(2);

@@ -942,6 +942,10 @@ impl Engine {
                         ),
                     ));
                 }
+                #[cfg(target_arch = "wasm32")]
+                if !crate::localization::catalog_available(&language) {
+                    return Err(error("language_unavailable", "Download the language pack first"));
+                }
                 self.view.language = language;
                 Ok(json!({}))
             }

@@ -10,6 +10,7 @@ self.addEventListener('fetch',event=>{
  if(event.request.method!=='GET'||new URL(event.request.url).origin!==self.location.origin)return;
  const path = new URL(event.request.url).pathname;
  if (event.request.cache === 'no-store' || !path.startsWith(scope.pathname)
+     || path.startsWith(scope.pathname + 'language-packs/')
      || path.startsWith(scope.pathname + 'dfd/')) return;
  // Online navigations must see new releases instead of an indefinitely cached UI.
  if(event.request.mode==='navigate'){

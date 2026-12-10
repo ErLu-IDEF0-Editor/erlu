@@ -11,7 +11,7 @@ export function validatePluginConfirmation(manifest,result,revision) {
     || !manifest.actions.some(a=>a.kind==='command'&&followup.name===`plugin_${manifest.id}_${a.name.replaceAll('.','_')}`))
     throw new Error('Preview must reference a write action from the same plugin at the snapshot revision');
 }
-export function createRuntime(canvas) {
+export function createRuntime(canvas, createPacks) {
   let mousePress, mouseReleaseDuration;
   // Capture before eframe runs egui synchronously in its pointer handlers.
   canvas.addEventListener('pointerdown', event => {
@@ -47,6 +47,37 @@ export function createRuntime(canvas) {
   });
   database.catch(console.error);
   const uiText=text=>handle?.translate(text)??text;
+  let resourceHandle;
+  const packs = createPacks(() => resourceHandle);
+  let lastCheckpoint = '';
+  let languageSelection = 0;
+  function selectLanguage(language, activate) {
+    if (activate) {
+      call('language_set', {language}).then(result => {
+        if (!result.ok && result.error.code !== 'language_selection_replaced') {
+          console.warn('Could not switch language', result.error.message);
+        }
+      });
+    } else {
+      packs.load(language).catch(error => console.warn('Could not download language', error));
+    }
+  }
+  async function ensureDocumentFonts() {
+    for (;;) {
+      const revision = handle.document_revision();
+      const snapshot = JSON.parse(handle.call('document_state', '{}', undefined)).response;
+      await packs.loadForText(JSON.stringify(snapshot.result.document));
+      if (handle.document_revision() === revision) return revision;
+    }
+  }
+  function loadModelFonts() {
+    if (lastCheckpoint) packs.loadForText(lastCheckpoint, true)
+      .catch(error => console.warn('Could not download model fonts', error));
+  }
+  addEventListener('online', () => {
+    packs.retryFonts();
+    loadModelFonts();
+  });
   function refreshRecovery(){const panel=document.getElementById('recovery');if(!panel)return;panel.dir=JSON.parse(handle.call('document_state','{}',undefined)).response.result.view.language==='ar'?'rtl':'ltr';for(const node of panel.querySelectorAll('[data-i18n]'))node.textContent=uiText(node.dataset.i18n);}
   function failure(code,message) { return {ok:false,error:{code,message}}; }
   function revoke() {for (const port of ports) {port.postMessage({protocol:PROTOCOL,type:'revoked'});port.close();}ports.clear();}
@@ -61,9 +92,25 @@ export function createRuntime(canvas) {
       }
       return failure('not_found','Plugin action not found');
     }
-    return JSON.parse(handle.call(name,JSON.stringify(args),revision===undefined?undefined:BigInt(revision)));
+    const selection = name === 'language_set' ? ++languageSelection : null;
+    try {
+      if (selection !== null && packs.supports(args?.language)) await packs.load(args.language);
+      if (name === 'export_pdf' || name === 'export_svg') {
+        while (await ensureDocumentFonts() !== handle.document_revision()) {}
+      }
+    } catch (error) {
+      return failure('resource_download_failed', String(error));
+    }
+    if (selection !== null && selection !== languageSelection) {
+      return failure('language_selection_replaced', 'A newer language was selected');
+    }
+    const result = JSON.parse(handle.call(name,JSON.stringify(args),revision===undefined?undefined:BigInt(revision)));
+    handle.repaint();
+    return result;
   }
   function checkpoint(json) {
+    lastCheckpoint = json;
+    loadModelFonts();
     pendingCheckpoint=json;clearTimeout(checkpointTimer);
     checkpointTimer=setTimeout(()=>flushCheckpoint(),200);
   }
@@ -193,6 +240,14 @@ export function createRuntime(canvas) {
     }
   }
   return {
+    async prepareLanguage(value, language) {
+      resourceHandle = value;
+      await packs.discoverCached();
+      return packs.load(language);
+    },
+    _languageState: packs.state,
+    _downloadLanguage: selectLanguage,
+    ensureDocumentFonts,
     _mouseClickDuration() {
       const duration = mousePress ? 0 : mouseReleaseDuration;
       mouseReleaseDuration = undefined;

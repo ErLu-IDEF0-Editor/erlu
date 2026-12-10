@@ -17,9 +17,33 @@ pattern = r"<script type=\"module\">\s*import init, \* as bindings from '([^']+)
 match = re.search(pattern, html, re.S)
 if not match:
     raise SystemExit('Cannot locate Trunk WASM initializer')
-version = hashlib.sha256((root / 'startup.js').read_bytes() + (root / 'runtime.js').read_bytes() + match[1].encode()).hexdigest()[:16]
+def package_asset(directory, stem, suffix, data):
+    digest = hashlib.sha256(data).hexdigest()[:16]
+    path = directory / f'{stem}-{digest}{suffix}'
+    (root / path).parent.mkdir(parents=True, exist_ok=True)
+    (root / path).write_bytes(data)
+    return {'url': f'./{path.as_posix()}', 'bytes': len(data)}
+
+
+packs_dir = Path('language-packs')
+catalogs = json.loads((PROJECT / 'assets/i18n.json').read_text())
+packs = {
+    'catalogs': {
+        language: package_asset(packs_dir, language, '.json',
+                                json.dumps(catalog, ensure_ascii=False, separators=(',', ':')).encode())
+        for language, catalog in catalogs.items() if language != 'en'
+    },
+    'fonts': {
+        name: package_asset(packs_dir, name, '.ttf', (PROJECT / 'assets/fonts' / filename).read_bytes())
+        for name, filename in [('cjk', 'NotoSansSC.ttf'), ('hangul', 'ErluHangul.ttf')]
+    },
+}
+loader = package_asset(Path('.'), 'language-packs', '.js', (PROJECT / 'web/language-packs.js').read_bytes())
+version = hashlib.sha256((root / 'startup.js').read_bytes() + (root / 'runtime.js').read_bytes()
+                         + json.dumps([packs, loader]).encode() + match[1].encode()).hexdigest()[:16]
 assets = {'module':match[1], 'wasm':match[2], 'bytes':(root / match[2]).stat().st_size,
-          'runtime':f'./runtime.js?v={version}', 'version':version}
+          'runtime':f'./runtime.js?v={version}', 'version':version, 'languagePacks':packs,
+          'languageLoader':loader['url']}
 html = html[:match.start()] + '<script type="application/json" id="erlu-assets">' + json.dumps(assets) + '</script>' + html[match.end():]
 # The loader owns the WASM request, including retries and download progress.
 wasm_preload = rf'<link\b(?=[^>]*\brel="preload")(?=[^>]*\bhref="{re.escape(match[2])}")[^>]*>'

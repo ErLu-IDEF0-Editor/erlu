@@ -2,6 +2,7 @@ use crate::app::{ErluApp, SharedEngine};
 use eframe::egui;
 use erlu_core::*;
 use serde_json::{Value, json};
+use std::{cell::RefCell, rc::Rc};
 use std::sync::{Arc, Mutex};
 use wasm_bindgen::prelude::*;
 
@@ -31,11 +32,28 @@ extern "C" {
     fn begin_ui_frame();
     #[wasm_bindgen(js_namespace=erluRuntime,js_name=_recordUiTarget)]
     fn record_ui_target(json: &str);
+    #[wasm_bindgen(js_namespace=erluRuntime,js_name=_languageState)]
+    pub fn language_state(language: &str) -> i32;
+    #[wasm_bindgen(js_namespace=erluRuntime,js_name=_downloadLanguage)]
+    pub fn download_language(language: &str, activate: bool);
+    #[wasm_bindgen(js_namespace=erluRuntime,js_name=ensureDocumentFonts)]
+    fn document_fonts() -> js_sys::Promise;
 }
 #[derive(Default)]
 pub struct WebEvents {
     last_state: String,
     click_duration_limit: Option<f64>,
+    pub context: Option<egui::Context>,
+}
+pub async fn ensure_document_fonts() -> std::result::Result<u64, String> {
+    let revision = wasm_bindgen_futures::JsFuture::from(document_fonts())
+        .await
+        .map_err(|error| {
+            error.as_string()
+                .or_else(|| js_sys::Reflect::get(&error, &"message".into()).ok()?.as_string())
+                .unwrap_or_else(|| "Could not download the required fonts".into())
+        })?;
+    u64::try_from(js_sys::BigInt::from(revision)).map_err(|_| "Invalid document revision".into())
 }
 impl WebEvents {
     pub fn adjust_mouse_click_duration(&mut self, ctx: &egui::Context) {
@@ -138,6 +156,7 @@ pub fn download(name: &str, bytes: &[u8], mime: &str) -> std::result::Result<(),
 pub struct WebHandle {
     runner: eframe::WebRunner,
     shared: SharedEngine,
+    context: Rc<RefCell<Option<egui::Context>>>,
 }
 #[wasm_bindgen]
 impl WebHandle {
@@ -146,6 +165,7 @@ impl WebHandle {
         Self {
             runner: eframe::WebRunner::new(),
             shared: Arc::new(Mutex::new(Engine::default())),
+            context: Default::default(),
         }
     }
     pub async fn start(
@@ -153,13 +173,48 @@ impl WebHandle {
         canvas: web_sys::HtmlCanvasElement,
     ) -> std::result::Result<(), JsValue> {
         let shared = self.shared.clone();
+        let context = self.context.clone();
         self.runner
             .start(
                 canvas,
                 eframe::WebOptions::default(),
-                Box::new(move |cc| Ok(Box::new(ErluApp::new(cc, shared, true)))),
+                Box::new(move |cc| {
+                    *context.borrow_mut() = Some(cc.egui_ctx.clone());
+                    let mut app = ErluApp::new(cc, shared, true);
+                    app.web_events.context = Some(cc.egui_ctx.clone());
+                    Ok(Box::new(app))
+                }),
             )
             .await
+    }
+    pub fn repaint(&self) {
+        if let Some(context) = self.context.borrow().as_ref() {
+            context.request_repaint();
+        }
+    }
+    pub fn install_catalog(&self, language: &str, json: &str) -> bool {
+        localization::install_catalog(language, json)
+    }
+    pub fn install_font(&self, name: &str, bytes: Vec<u8>) -> bool {
+        if !render::install_font(name, bytes) {
+            return false;
+        }
+        if let Some(context) = self.context.borrow().as_ref() {
+            use egui::{FontInsert, FontPriority, InsertFontFamily};
+            context.add_font(FontInsert {
+                name: name.into(),
+                data: egui::FontData::from_static(render::fallback_font(name).unwrap()),
+                families: [egui::FontFamily::Proportional, egui::FontFamily::Monospace]
+                    .into_iter()
+                    .map(|family| InsertFontFamily {
+                        family,
+                        priority: FontPriority::Lowest,
+                    })
+                    .collect(),
+            });
+            context.request_repaint();
+        }
+        true
     }
     pub fn translate(&self, text: &str) -> String {
         localization::translate(&self.shared.lock().unwrap().view.language, text)
@@ -168,6 +223,9 @@ impl WebHandle {
         let mut specs = action_specs();
         specs.extend(host_action_specs());
         serde_json::to_string(&specs).unwrap()
+    }
+    pub fn document_revision(&self) -> u64 {
+        self.shared.lock().unwrap().revision
     }
     pub fn call(&self, name: &str, args: &str, expected: Option<u64>) -> String {
         let result = serde_json::from_str(args)
