@@ -1,7 +1,10 @@
 import {test,expect} from '@playwright/test';
 import {ready,call,clickUi} from './helpers.js';
 
-for(const [count,title] of [[3,undefined],[4,'External colors'],[4,undefined]])test(`external plugin with ${count} visible actions ${title?'with title':'without title'} uses the appropriate menu`,async({page})=>{
+// These manifests exist only in the route mock, which must receive the page's request.
+const testWithMockManifest = test.extend({serviceWorkers: 'block'});
+
+for(const [count,title] of [[3,undefined],[4,'External colors'],[4,undefined]])testWithMockManifest(`external plugin with ${count} visible actions ${title?'with title':'without title'} uses the appropriate menu`,async({page})=>{
  await ready(page);
  expect((await call(page,'block_update',{id:2,title:'External plugin test'})).ok).toBe(true);
  const id=`external_${count}`;
