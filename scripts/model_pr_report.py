@@ -28,6 +28,8 @@ def validate(args):
             return 2, entry
         if result.returncode == 2:
             raise ValueError("CLI failed without an error object")
+        if "--base" not in args:
+            entry.setdefault("changed_diagrams", [])
         for key in ("diagrams", "changed_diagrams", "diagnostics"):
             if not isinstance(entry.get(key), list) or not all(isinstance(item, dict) for item in entry[key]):
                 raise ValueError(f"invalid or missing {key}")
