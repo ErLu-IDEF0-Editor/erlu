@@ -21,7 +21,7 @@ trunk build --release --locked
 ERLU_BASE_PATH=/erlu/ npm --prefix web test -- --project chromium
 ```
 
-Install Playwright Chromium first with `cd web && npx playwright install chromium`, or set `CHROMIUM_PATH` to an installed Chromium executable.
+Install `wasm-tools` for the plugin build and release WASM post-processing. Install Playwright Chromium with `cd web && npx playwright install chromium`, or set `CHROMIUM_PATH` to an installed Chromium executable.
 
 ## Startup and updates
 

@@ -9,7 +9,7 @@ serde = { workspace = true, features = ["rc"] }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 schemars.workspace = true
 thiserror.workspace = true
-svg2pdf = "0.13"
+svg2pdf = { version = "0.13", default-features = false, features = ["text"] }
 pdf-writer = "0.12"
 ttf-parser = "0.25"
 
